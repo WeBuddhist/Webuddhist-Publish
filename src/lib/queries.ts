@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { unwrap } from "./api";
+import { ApiError, unwrap } from "./api";
 import { library } from "./library/client";
 
 // Shared lookups used by many screens. Each list is fetched once and cached.
@@ -63,6 +63,24 @@ export function useEditionContent(id: string | null | undefined) {
       unwrap(library.GET("/v2/editions/{edition_id}/content", { params: { path: { edition_id: id! } } })),
     enabled: !!id,
     staleTime: 0,
+  });
+}
+
+/** The edition's segmentation, or null when it has none. */
+export function useSegmentation(editionId: string | null | undefined) {
+  return useQuery({
+    queryKey: ["segmentation", editionId],
+    queryFn: async () => {
+      try {
+        return await unwrap(
+          library.GET("/v2/editions/{edition_id}/segmentation", { params: { path: { edition_id: editionId! } } }),
+        );
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 404) return null;
+        throw err;
+      }
+    },
+    enabled: !!editionId,
   });
 }
 
