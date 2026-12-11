@@ -10,6 +10,10 @@ export type NavGroup = { title?: string; items: NavItem[] };
 export const NAV: NavGroup[] = [
   { items: [{ href: "/", label: "Dashboard" }] },
   {
+    title: "Library",
+    items: [{ href: "/persons", label: "Persons" }],
+  },
+  {
     title: "Reference data",
     items: [
       { href: "/categories", label: "Categories" },
