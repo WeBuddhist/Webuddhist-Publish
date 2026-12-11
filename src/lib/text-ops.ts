@@ -107,3 +107,8 @@ export function singlePagePagination(content: string, reference: string): S["Pag
     volumes: [{ pages: [{ reference, lines: lineSpans(content).map((l) => l.span) }] }],
   };
 }
+
+/** Converts a JavaScript (UTF-16) string index, e.g. a textarea selection, to a code point position. */
+export function utf16ToCp(text: string, index: number): number {
+  return cpLength(text.slice(0, index));
+}
