@@ -7,7 +7,17 @@ import { cx } from "./ui";
 export type NavItem = { href: string; label: string };
 export type NavGroup = { title?: string; items: NavItem[] };
 
-export const NAV: NavGroup[] = [{ items: [{ href: "/", label: "Dashboard" }] }];
+export const NAV: NavGroup[] = [
+  { items: [{ href: "/", label: "Dashboard" }] },
+  {
+    title: "Reference data",
+    items: [
+      { href: "/categories", label: "Categories" },
+      { href: "/tags", label: "Tags" },
+      { href: "/languages", label: "Languages" },
+    ],
+  },
+];
 
 function isActive(pathname: string, href: string) {
   return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);

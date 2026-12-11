@@ -72,7 +72,7 @@ async function proxy(request: NextRequest, ctx: RouteContext<"/api/library/[...p
   const target = `${config.url}/${path.map(encodeURIComponent).join("/")}${request.nextUrl.search}`;
 
   const headers = pickHeaders(request.headers, FORWARD_REQUEST_HEADERS);
-  if (!headers.has("x-application") && config.application) {
+  if (!headers.has("x-application")) {
     headers.set("x-application", config.application);
   }
   headers.set("x-api-key", config.apiKey);

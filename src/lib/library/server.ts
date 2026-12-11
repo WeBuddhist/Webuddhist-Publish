@@ -1,7 +1,7 @@
 import "server-only";
 import createClient from "openapi-fetch";
 import { getLibraryConfig } from "./config";
-import type { paths } from "./schema";
+import type { LibraryPaths } from "./paths";
 
 /**
  * Typed library client for server code (server components, server actions).
@@ -9,12 +9,9 @@ import type { paths } from "./schema";
  */
 export function libraryServer() {
   const { url, apiKey, application } = getLibraryConfig();
-  return createClient<paths>({
+  return createClient<LibraryPaths>({
     baseUrl: url,
-    headers: {
-      "X-API-Key": apiKey,
-      ...(application ? { "X-Application": application } : {}),
-    },
+    headers: { "X-API-Key": apiKey, "X-Application": application },
     cache: "no-store",
   });
 }

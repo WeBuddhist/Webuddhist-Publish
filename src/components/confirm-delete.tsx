@@ -39,7 +39,7 @@ export function ConfirmDelete({
 
   return (
     <>
-      <Button variant="ghost" size={size} className="text-red-700 hover:bg-red-50" onClick={() => setOpen(true)}>
+      <Button variant="dangerGhost" size={size} onClick={() => setOpen(true)}>
         {label}
       </Button>
       <Modal open={open} onClose={() => setOpen(false)} title="Confirm delete">

@@ -12,13 +12,14 @@ function cx(...classes: (string | false | null | undefined)[]) {
   return classes.filter(Boolean).join(" ");
 }
 
-type Variant = "primary" | "secondary" | "danger" | "ghost";
+type Variant = "primary" | "secondary" | "danger" | "ghost" | "dangerGhost";
 
 const VARIANTS: Record<Variant, string> = {
   primary: "bg-zinc-900 text-white hover:bg-zinc-700",
   secondary: "border border-zinc-300 bg-white text-zinc-800 hover:bg-zinc-100",
   danger: "bg-red-600 text-white hover:bg-red-500",
   ghost: "text-zinc-700 hover:bg-zinc-100",
+  dangerGhost: "text-red-700 hover:bg-red-50",
 };
 
 export function Button({
@@ -98,6 +99,28 @@ export function Field({
       {children}
       {hint && <span className="text-xs text-zinc-500">{hint}</span>}
     </label>
+  );
+}
+
+/** Cancel + submit row at the bottom of a form. */
+export function FormActions({
+  onCancel,
+  submitLabel,
+  pending,
+  disabled,
+}: {
+  onCancel?: () => void;
+  submitLabel: string;
+  pending?: boolean;
+  disabled?: boolean;
+}) {
+  return (
+    <div className="flex justify-end gap-2">
+      {onCancel && <Button onClick={onCancel}>Cancel</Button>}
+      <Button type="submit" variant="primary" disabled={disabled || pending}>
+        {pending ? "Saving…" : submitLabel}
+      </Button>
+    </div>
   );
 }
 

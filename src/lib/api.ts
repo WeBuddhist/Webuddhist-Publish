@@ -15,7 +15,8 @@ type ValidationItem = { loc?: (string | number)[]; msg?: string };
 /** Turns FastAPI / problem+json error bodies into one readable line. */
 export function describeError(body: unknown, status: number): string {
   if (body && typeof body === "object") {
-    const b = body as { detail?: unknown; title?: unknown };
+    const b = body as { detail?: unknown; title?: unknown; error?: unknown };
+    if (typeof b.error === "string" && b.error) return b.error;
     if (Array.isArray(b.detail)) {
       return (b.detail as ValidationItem[])
         .map((d) => {
@@ -48,5 +49,6 @@ export async function unwrap<T>(request: Promise<FetchResult<T>>): Promise<T> {
 
 export function errorText(err: unknown): string {
   if (err instanceof Error) return err.message;
-  return String(err);
+  if (typeof err === "string") return err;
+  return JSON.stringify(err);
 }

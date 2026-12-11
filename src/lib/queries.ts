@@ -13,3 +13,30 @@ export function useLanguages() {
     staleTime: 5 * 60_000,
   });
 }
+
+export function useTags() {
+  return useQuery({
+    queryKey: ["tags"],
+    queryFn: () => unwrap(library.GET("/v2/tags")),
+    staleTime: 5 * 60_000,
+  });
+}
+
+/** Categories under `parentId`, or the top-level ones when it is null. */
+export function useCategories(parentId: string | null) {
+  return useQuery({
+    queryKey: ["categories", "children", parentId],
+    queryFn: () =>
+      unwrap(library.GET("/v2/categories", { params: { query: parentId ? { parent_id: parentId } : {} } })),
+    staleTime: 5 * 60_000,
+  });
+}
+
+export function useCategory(id: string | null | undefined) {
+  return useQuery({
+    queryKey: ["categories", "one", id],
+    queryFn: () => unwrap(library.GET("/v2/categories/{category_id}", { params: { path: { category_id: id! } } })),
+    enabled: !!id,
+    staleTime: 5 * 60_000,
+  });
+}
