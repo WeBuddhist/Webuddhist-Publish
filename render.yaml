@@ -10,6 +10,8 @@ services:
       - key: NODE_VERSION
         value: "22"
       - key: LIBRARY_API_URL
-        value: https://library.webuddhist.com
+        value: https://library-prod.webuddhist.com
       - key: LIBRARY_API_KEY
+        sync: false
+      - key: LIBRARY_APPLICATION
         sync: false

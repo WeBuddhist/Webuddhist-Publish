@@ -1,6 +1,6 @@
 # WeBuddhist Publish
 
-CMS editor for the [WeBuddhist library API](https://library.webuddhist.com/docs).
+CMS editor for the [WeBuddhist library API](https://library-prod.webuddhist.com/docs).
 
 One Next.js app holds both parts:
 
@@ -23,8 +23,24 @@ Open http://localhost:3000. The health check is at http://localhost:3000/api/hea
 
 | Name | Description |
 |------|-------------|
-| `LIBRARY_API_URL` | Base URL of the library API, e.g. `https://library.webuddhist.com` |
+| `LIBRARY_API_URL` | Base URL of the library API, e.g. `https://library-prod.webuddhist.com` |
 | `LIBRARY_API_KEY` | API key sent to the library as `X-API-Key` (server only) |
+| `LIBRARY_APPLICATION` | Optional. Default `X-Application` header, used when a request doesn't send one. Required if the key is bound to an application. |
+
+## Library API proxy
+
+`/api/library/v2/...` forwards to `<LIBRARY_API_URL>/v2/...` with the API key added on the server. It passes through the `Accept`, `Content-Type` and `X-Application` headers.
+
+Typed clients, generated from the library's OpenAPI spec:
+
+- `src/lib/library/client.ts`: `library`, for the browser. Its requests go through the proxy.
+- `src/lib/library/server.ts`: `libraryServer()`, for server code. It calls the library directly.
+
+When the library API changes, regenerate the types:
+
+```bash
+npm run gen:api
+```
 
 ## Deployment (Render)
 
