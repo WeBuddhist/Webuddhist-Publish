@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 import { getLibraryConfig } from "@/lib/library/config";
+import { getAccess } from "@/lib/session";
 
 // Proxy from /api/library/v2/... to <LIBRARY_API_URL>/v2/...
 // The library API key is added here, on the server, so it never reaches the browser.
@@ -15,7 +16,44 @@ function problem(status: number, title: string, detail?: string) {
   );
 }
 
+function pickHeaders(source: Headers, names: string[]): Headers {
+  const picked = new Headers();
+  for (const name of names) {
+    const value = source.get(name);
+    if (value) picked.set(name, value);
+  }
+  return picked;
+}
+
+async function fetchUpstream(
+  target: string,
+  init: { method: string; headers: Headers; body?: ArrayBuffer },
+): Promise<{ upstream: Response } | { error: Response }> {
+  try {
+    const upstream = await fetch(target, {
+      ...init,
+      cache: "no-store",
+      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+    });
+    return { upstream };
+  } catch (err) {
+    console.error(`Library request failed: ${init.method} ${target}`, err);
+    const timedOut = err instanceof DOMException && err.name === "TimeoutError";
+    return {
+      error: timedOut
+        ? problem(504, "Gateway Timeout", "The library API did not respond in time")
+        : problem(502, "Bad Gateway", "Could not reach the library API"),
+    };
+  }
+}
+
 async function proxy(request: NextRequest, ctx: RouteContext<"/api/library/[...path]">) {
+  // src/proxy.ts already checks this; checked again here because this route
+  // holds the library API key.
+  const access = await getAccess();
+  if (access.status === "anonymous") return problem(401, "Not logged in");
+  if (access.status === "forbidden") return problem(403, "Editor role required");
+
   const { path } = await ctx.params;
 
   // Only the versioned library API is reachable through the proxy.
@@ -33,11 +71,7 @@ async function proxy(request: NextRequest, ctx: RouteContext<"/api/library/[...p
 
   const target = `${config.url}/${path.map(encodeURIComponent).join("/")}${request.nextUrl.search}`;
 
-  const headers = new Headers();
-  for (const name of FORWARD_REQUEST_HEADERS) {
-    const value = request.headers.get(name);
-    if (value) headers.set(name, value);
-  }
+  const headers = pickHeaders(request.headers, FORWARD_REQUEST_HEADERS);
   if (!headers.has("x-application") && config.application) {
     headers.set("x-application", config.application);
   }
@@ -46,28 +80,16 @@ async function proxy(request: NextRequest, ctx: RouteContext<"/api/library/[...p
   const hasBody = request.method !== "GET" && request.method !== "HEAD";
   const body = hasBody ? await request.arrayBuffer() : undefined;
 
-  let upstream: Response;
-  try {
-    upstream = await fetch(target, {
-      method: request.method,
-      headers,
-      body: body && body.byteLength > 0 ? body : undefined,
-      cache: "no-store",
-      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
-    });
-  } catch (err) {
-    console.error(`Library request failed: ${request.method} ${target}`, err);
-    const timedOut = err instanceof DOMException && err.name === "TimeoutError";
-    return timedOut
-      ? problem(504, "Gateway Timeout", "The library API did not respond in time")
-      : problem(502, "Bad Gateway", "Could not reach the library API");
-  }
+  const result = await fetchUpstream(target, {
+    method: request.method,
+    headers,
+    body: body && body.byteLength > 0 ? body : undefined,
+  });
+  if ("error" in result) return result.error;
+  const { upstream } = result;
 
-  const responseHeaders = new Headers({ "cache-control": "no-store" });
-  for (const name of FORWARD_RESPONSE_HEADERS) {
-    const value = upstream.headers.get(name);
-    if (value) responseHeaders.set(name, value);
-  }
+  const responseHeaders = pickHeaders(upstream.headers, FORWARD_RESPONSE_HEADERS);
+  responseHeaders.set("cache-control", "no-store");
 
   return new Response(upstream.body, {
     status: upstream.status,

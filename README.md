@@ -26,6 +26,40 @@ Open http://localhost:3000. The health check is at http://localhost:3000/api/hea
 | `LIBRARY_API_URL` | Base URL of the library API, e.g. `https://library-prod.webuddhist.com` |
 | `LIBRARY_API_KEY` | API key sent to the library as `X-API-Key` (server only) |
 | `LIBRARY_APPLICATION` | Optional. Default `X-Application` header, used when a request doesn't send one. Required if the key is bound to an application. |
+| `AUTH0_DOMAIN` | Auth0 tenant domain, without `https://` |
+| `AUTH0_CLIENT_ID`, `AUTH0_CLIENT_SECRET` | From the Auth0 Regular Web Application |
+| `AUTH0_SECRET` | Encrypts the session cookie. Generate with `openssl rand -hex 32` |
+| `APP_BASE_URL` | This app's URL, e.g. `http://localhost:3000` |
+| `AUTH0_ROLES_CLAIM` | Optional. ID token claim with the user's roles (default `https://webuddhist.com/roles`) |
+| `AUTH0_EDITOR_ROLE` | Optional. Role needed to use the CMS (default `editor`) |
+
+## Authentication (Auth0)
+
+Every page and API route needs a logged-in user with the `editor` role. The only exceptions are `/auth/*` (login, logout, callback) and `/api/health`.
+
+- Not logged in: pages redirect to `/auth/login`, and API routes return `401`.
+- Logged in without the role: pages redirect to `/forbidden`, and API routes return `403`.
+
+Setup in the Auth0 dashboard:
+
+1. **Applications → Create Application → Regular Web Application.**
+   - Allowed Callback URLs: `http://localhost:3000/auth/callback` (plus the deployed URL)
+   - Allowed Logout URLs: `http://localhost:3000` (plus the deployed URL)
+2. **User Management → Roles:** create an `editor` role and assign it to editors.
+3. **Actions → Library → Create Action** (trigger: Login / Post Login), then deploy it and add it to the **Login** flow. Auth0 doesn't put roles in the ID token by default; this Action adds them:
+
+   ```js
+   exports.onExecutePostLogin = async (event, api) => {
+     api.idToken.setCustomClaim(
+       "https://webuddhist.com/roles",
+       event.authorization?.roles ?? [],
+     );
+   };
+   ```
+
+After a user's roles change, they must log out and log in again.
+
+**Local development without Auth0:** set `AUTH_DEV_BYPASS=true` in `.env` to skip the login. It only works with `npm run dev`; production builds (`npm start`, Render) ignore it.
 
 ## Library API proxy
 

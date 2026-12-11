@@ -13,6 +13,7 @@
     "gen:api": "openapi-typescript https://library-prod.webuddhist.com/openapi.json -o src/lib/library/schema.d.ts"
   },
   "dependencies": {
+    "@auth0/nextjs-auth0": "^4.34.0",
     "next": "16.5.1",
     "openapi-fetch": "^0.17.0",
     "react": "19.3.1",
