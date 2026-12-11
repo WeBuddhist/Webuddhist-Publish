@@ -6,13 +6,15 @@ import { errorText, unwrap } from "@/lib/api";
 import { LICENSES } from "@/lib/enums";
 import { library } from "@/lib/library/client";
 import { displayLocalized } from "@/lib/localized";
-import { useText } from "@/lib/queries";
+import { useText, useTextEditions } from "@/lib/queries";
 import { ConfirmDelete } from "@/components/confirm-delete";
 import { ContributionsList } from "@/components/contributions-editor";
 import { TagChecklist } from "@/components/pickers";
 import { CategoryName, TextLink } from "@/components/refs";
 import { useToast } from "@/components/toast";
-import { ButtonLink, Card, DefinitionList, ErrorBox, Id, Loading, PageHeader } from "@/components/ui";
+import { editionLabel } from "@/components/edition-label";
+import { ButtonLink, Card, DefinitionList, Empty, ErrorBox, Id, Loading, PageHeader, Table, Td } from "@/components/ui";
+import Link from "next/link";
 
 export default function TextPage() {
   const { id } = useParams<{ id: string }>();
@@ -99,6 +101,9 @@ export default function TextPage() {
           <TagsCard textId={id} tagIds={t.tag_ids ?? []} />
         </div>
       </div>
+      <div className="mt-6 flex flex-col gap-6">
+        <EditionsCard textId={id} />
+      </div>
     </>
   );
 }
@@ -141,6 +146,39 @@ function TagsCard({ textId, tagIds }: { textId: string; tagIds: string[] }) {
   return (
     <Card title="Tags" actions={toggle.isPending ? <span className="text-xs text-zinc-500">Saving…</span> : null}>
       <TagChecklist value={tagIds} onChange={(next) => toggle.mutate(next)} />
+    </Card>
+  );
+}
+
+function EditionsCard({ textId }: { textId: string }) {
+  const editions = useTextEditions(textId);
+  return (
+    <Card
+      title={editions.data ? `Editions (${editions.data.length})` : "Editions"}
+      actions={<ButtonLink href={`/texts/${textId}/editions/new`}>New edition</ButtonLink>}
+    >
+      {editions.isPending && <Loading />}
+      <ErrorBox error={editions.error} />
+      {editions.data?.length === 0 && <Empty>No editions yet.</Empty>}
+      {!!editions.data?.length && (
+        <Table head={["Edition", "Type", "Source", "BDRC", "ID"]}>
+          {editions.data.map((e) => (
+            <tr key={e.id}>
+              <Td>
+                <Link href={`/editions/${e.id}`} className="font-medium text-blue-700 hover:underline">
+                  {editionLabel(e)}
+                </Link>
+              </Td>
+              <Td>{e.type}</Td>
+              <Td>{e.source}</Td>
+              <Td className="font-mono text-xs">{e.bdrc}</Td>
+              <Td>
+                <Id value={e.id} />
+              </Td>
+            </tr>
+          ))}
+        </Table>
+      )}
     </Card>
   );
 }

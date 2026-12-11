@@ -40,6 +40,32 @@ export function useText(id: string | null | undefined) {
   });
 }
 
+export function useEdition(id: string | null | undefined) {
+  return useQuery({
+    queryKey: ["editions", "one", id],
+    queryFn: () => unwrap(library.GET("/v2/editions/{edition_id}", { params: { path: { edition_id: id! } } })),
+    enabled: !!id,
+  });
+}
+
+export function useTextEditions(textId: string | null | undefined) {
+  return useQuery({
+    queryKey: ["editions", "of-text", textId],
+    queryFn: () => unwrap(library.GET("/v2/texts/{text_id}/editions", { params: { path: { text_id: textId! } } })),
+    enabled: !!textId,
+  });
+}
+
+export function useEditionContent(id: string | null | undefined) {
+  return useQuery({
+    queryKey: ["editions", "content", id],
+    queryFn: () =>
+      unwrap(library.GET("/v2/editions/{edition_id}/content", { params: { path: { edition_id: id! } } })),
+    enabled: !!id,
+    staleTime: 0,
+  });
+}
+
 export function useCategory(id: string | null | undefined) {
   return useQuery({
     queryKey: ["categories", "one", id],

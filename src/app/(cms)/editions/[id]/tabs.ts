@@ -1,0 +1,2 @@
+/** Sub-pages of an edition, shown as tabs (path is relative to /editions/[id]). */
+export const EDITION_TABS = [{ path: "", label: "Overview & content" }];
