@@ -11,6 +11,7 @@ import { useLanguages, useText } from "@/lib/queries";
 import { Pager } from "@/components/pager";
 import { TagChecklist } from "@/components/pickers";
 import { TextLink } from "@/components/refs";
+import { SegmentText, useSegmentContent } from "@/components/segment-text";
 import { useToast } from "@/components/toast";
 import {
   Badge,
@@ -32,14 +33,6 @@ function useSegment(id: string) {
   return useQuery({
     queryKey: ["segment", id],
     queryFn: () => unwrap(library.GET("/v2/segments/{segment_id}", { params: { path: { segment_id: id } } })),
-  });
-}
-
-function useSegmentContent(id: string) {
-  return useQuery({
-    queryKey: ["segment", id, "content"],
-    queryFn: () => unwrap(library.GET("/v2/segments/{segment_id}/content", { params: { path: { segment_id: id } } })),
-    staleTime: 60_000,
   });
 }
 
@@ -199,11 +192,4 @@ function RelatedSegments({ segmentId }: { segmentId: string }) {
       )}
     </Card>
   );
-}
-
-function SegmentText({ id }: { id: string }) {
-  const content = useSegmentContent(id);
-  if (content.isPending) return <span className="text-zinc-400">…</span>;
-  if (content.error) return <span className="text-red-700">{errorText(content.error)}</span>;
-  return <span className="line-clamp-3 whitespace-pre-wrap">{content.data}</span>;
 }
