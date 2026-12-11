@@ -4,4 +4,5 @@ export const EDITION_TABS = [
   { path: "/segments", label: "Segments" },
   { path: "/annotations", label: "Annotations" },
   { path: "/alignments", label: "Alignments" },
+  { path: "/recordings", label: "Recordings" },
 ];

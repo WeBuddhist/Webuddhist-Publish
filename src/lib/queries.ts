@@ -92,3 +92,20 @@ export function useCategory(id: string | null | undefined) {
     staleTime: 5 * 60_000,
   });
 }
+
+export function useAudio(id: string | null | undefined) {
+  return useQuery({
+    queryKey: ["audios", id],
+    queryFn: () => unwrap(library.GET("/v2/audios/{audio_id}", { params: { path: { audio_id: id! } } })),
+    enabled: !!id,
+  });
+}
+
+export function useRecording(id: string | null | undefined) {
+  return useQuery({
+    queryKey: ["recordings", id],
+    queryFn: () =>
+      unwrap(library.GET("/v2/recordings/{recording_id}", { params: { path: { recording_id: id! } } })),
+    enabled: !!id,
+  });
+}

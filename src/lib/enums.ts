@@ -27,6 +27,9 @@ export const ROLES: S["ContributorRole"][] = [
   "musician",
 ];
 
+/** Roles the library accepts on an audio (the performers). */
+export const AUDIO_ROLES: S["ContributorRole"][] = ["narrator", "singer", "musician"];
+
 export const EDITION_TYPES: { value: S["EditionType"]; label: string; help: string }[] = [
   { value: "diplomatic", label: "Diplomatic", help: "Transcription of one witness" },
   { value: "critical", label: "Critical", help: "Edited from several witnesses" },

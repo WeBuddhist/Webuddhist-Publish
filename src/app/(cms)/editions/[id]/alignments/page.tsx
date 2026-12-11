@@ -92,8 +92,8 @@ export default function AlignmentsPage() {
   });
 
   const refresh = () => {
-    queryClient.invalidateQueries({ queryKey: ["alignments"] });
-    queryClient.invalidateQueries({ queryKey: ["editions", "related"] });
+    void queryClient.invalidateQueries({ queryKey: ["alignments"] });
+    void queryClient.invalidateQueries({ queryKey: ["editions", "related"] });
   };
 
   return (
@@ -329,17 +329,17 @@ function AlignmentForm({
           <EditionPicker value={target} onChange={setTarget} exclude={current} />
         </Field>
       )}
+      <div>
+        <Button size="sm" disabled={!target || match.isPending} onClick={() => match.mutate()}>
+          {match.isPending ? "Matching…" : "Pair segments with the same reference"}
+        </Button>
+      </div>
+      {isEdit && existing.isPending && <Loading label="Loading existing pairs…" />}
       <Field
         label="Segment pairs"
         required
         hint="One pair per line: source reference, then target reference (separated by a tab, comma or space). Saving replaces all pairs between these two editions."
       >
-        <div className="mb-2">
-          <Button size="sm" disabled={!target || match.isPending} onClick={() => match.mutate()}>
-            {match.isPending ? "Matching…" : "Pair segments with the same reference"}
-          </Button>
-        </div>
-        {isEdit && existing.isPending && <Loading label="Loading existing pairs…" />}
         <Textarea className="min-h-64 font-mono text-xs" value={text} onChange={(e) => setText(e.target.value)} />
       </Field>
       <p className="text-sm text-zinc-600">

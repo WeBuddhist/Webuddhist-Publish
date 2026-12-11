@@ -1,7 +1,10 @@
 "use client";
 
+import { useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Modal } from "@/components/modal";
+import { AudioForm } from "../../audios/audio-form";
 import { errorText, unwrap } from "@/lib/api";
 import { LICENSES } from "@/lib/enums";
 import { library } from "@/lib/library/client";
@@ -13,7 +16,7 @@ import { TagChecklist } from "@/components/pickers";
 import { CategoryName, TextLink } from "@/components/refs";
 import { useToast } from "@/components/toast";
 import { editionLabel } from "@/components/edition-label";
-import { ButtonLink, Card, DefinitionList, Empty, ErrorBox, Id, Loading, PageHeader, Table, Td } from "@/components/ui";
+import { Button, ButtonLink, Card, DefinitionList, Empty, ErrorBox, Id, Loading, PageHeader, Table, Td } from "@/components/ui";
 import Link from "next/link";
 
 export default function TextPage() {
@@ -103,6 +106,7 @@ export default function TextPage() {
       </div>
       <div className="mt-6 flex flex-col gap-6">
         <EditionsCard textId={id} />
+        <AudiosCard textId={id} />
       </div>
     </>
   );
@@ -146,6 +150,57 @@ function TagsCard({ textId, tagIds }: { textId: string; tagIds: string[] }) {
   return (
     <Card title="Tags" actions={toggle.isPending ? <span className="text-xs text-zinc-500">Saving…</span> : null}>
       <TagChecklist value={tagIds} onChange={(next) => toggle.mutate(next)} />
+    </Card>
+  );
+}
+
+function AudiosCard({ textId }: { textId: string }) {
+  const router = useRouter();
+  const [creating, setCreating] = useState(false);
+  const audios = useQuery({
+    queryKey: ["audios", "by-text", textId],
+    queryFn: () => unwrap(library.GET("/v2/texts/{text_id}/audios", { params: { path: { text_id: textId } } })),
+  });
+  return (
+    <Card
+      title={audios.data ? `Audios (${audios.data.length})` : "Audios"}
+      actions={<Button onClick={() => setCreating(true)}>New audio</Button>}
+    >
+      {audios.isPending && <Loading />}
+      <ErrorBox error={audios.error} />
+      {audios.data?.length === 0 && <Empty>No audios yet. An audio is one performance (reading or chant) of this text.</Empty>}
+      {!!audios.data?.length && (
+        <Table head={["Audio", "Language", "Performers", "Date", "Recordings", "ID"]}>
+          {audios.data.map((a) => (
+            <tr key={a.id}>
+              <Td>
+                <Link href={`/audios/${a.id}`} className="font-medium text-blue-700 hover:underline">
+                  {displayLocalized(a.title, "Untitled audio")}
+                </Link>
+              </Td>
+              <Td className="font-mono text-xs">{a.language}</Td>
+              <Td>
+                <ContributionsList items={a.contributions} />
+              </Td>
+              <Td>{a.date}</Td>
+              <Td>{a.recordings.length}</Td>
+              <Td>
+                <Id value={a.id} />
+              </Td>
+            </tr>
+          ))}
+        </Table>
+      )}
+      <Modal open={creating} onClose={() => setCreating(false)} title="New audio" wide>
+        {creating && (
+          <AudioForm
+            textId={textId}
+            audio={null}
+            onClose={() => setCreating(false)}
+            onSaved={(audioId) => router.push(`/audios/${audioId}`)}
+          />
+        )}
+      </Modal>
     </Card>
   );
 }

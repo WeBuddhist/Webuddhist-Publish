@@ -56,9 +56,12 @@ function toInput(r: Row): ContributionInput | null {
 export function ContributionsEditor({
   defaultValue,
   onChange,
+  roles = ROLES,
 }: {
   defaultValue?: ContributionInput[];
   onChange: (value: ContributionInput[]) => void;
+  /** Roles to offer; the first one is used for new rows. */
+  roles?: Role[];
 }) {
   const [rows, setRows] = useState<Row[]>(() => (defaultValue ?? []).map(toRow));
 
@@ -88,7 +91,7 @@ export function ContributionsEditor({
             value={r.role}
             onChange={(e) => update(r.key, { role: e.target.value as Role })}
           >
-            {ROLES.map((role) => (
+            {roles.map((role) => (
               <option key={role} value={role}>
                 {role}
               </option>
@@ -134,7 +137,7 @@ export function ContributionsEditor({
       <div>
         <Button
           size="sm"
-          onClick={() => commit([...rows, { key: nextKey++, type: "person", id: null, bdrcId: "", useBdrc: false, role: "author" }])}
+          onClick={() => commit([...rows, { key: nextKey++, type: "person", id: null, bdrcId: "", useBdrc: false, role: roles[0] }])}
         >
           + Add contributor
         </Button>
