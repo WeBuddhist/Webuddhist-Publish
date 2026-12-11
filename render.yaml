@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: webuddhist-publish
+    runtime: node
+    plan: starter
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: LIBRARY_API_URL
+        value: https://library.webuddhist.com
+      - key: LIBRARY_API_KEY
+        sync: false
