@@ -14,6 +14,7 @@ export const NAV: NavGroup[] = [
     items: [
       { href: "/texts", label: "Texts" },
       { href: "/persons", label: "Persons" },
+      { href: "/search", label: "Search content" },
     ],
   },
   {
@@ -23,6 +24,10 @@ export const NAV: NavGroup[] = [
       { href: "/tags", label: "Tags" },
       { href: "/languages", label: "Languages" },
     ],
+  },
+  {
+    title: "Admin",
+    items: [{ href: "/applications", label: "Applications" }],
   },
 ];
 

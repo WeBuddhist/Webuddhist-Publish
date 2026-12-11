@@ -19,6 +19,21 @@ npm run dev
 
 Open http://localhost:3000. The health check is at http://localhost:3000/api/health.
 
+## What the CMS covers
+
+| Area | Pages |
+|------|-------|
+| Texts | List with filters, create/edit (titles, contributors, relations, category, license), tags, delete |
+| Editions | Create (critical, diplomatic, excerpt) with segmentation and pagination, edit content, delete |
+| Edition tabs | Segments, annotations (pagination, table of contents, bibliographic, durchen, footnotes, yigchung), alignments with other editions, recordings |
+| Segments | Text, tags, related segments in other editions |
+| Audio | Audios of a text, recording upload (up to 500 MB), playback, the edition a recording follows, cues |
+| Search | Exact or similar-meaning search across content, optionally within one text or edition |
+| Reference data | Persons, categories, tags, languages |
+| Admin | Create and delete applications (needs an API key not bound to an application) |
+
+The library API has no endpoints to edit an edition's metadata or a tag, so the CMS can't either.
+
 ## Environment variables
 
 | Name | Description |
@@ -64,6 +79,8 @@ After a user's roles change, they must log out and log in again.
 ## Library API proxy
 
 `/api/library/v2/...` forwards to `<LIBRARY_API_URL>/v2/...` with the API key added on the server. It passes through the `Accept`, `Content-Type` and `X-Application` headers.
+
+Request bodies can be up to 500 MB (`proxyClientMaxBodySize` in `next.config.ts`), for recording uploads. Above that, Next.js would cut the body short without an error.
 
 Typed clients, generated from the library's OpenAPI spec:
 
