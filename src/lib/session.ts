@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import type { User } from "@auth0/nextjs-auth0/types";
-import { auth0 } from "./auth0";
+import { getAuth0 } from "./auth0";
 import { isEditor } from "./roles";
 
 export type Access =
@@ -23,6 +23,7 @@ export function isDevBypass(): boolean {
 export async function getAccess(request?: NextRequest): Promise<Access> {
   if (isDevBypass()) return { status: "editor", user: DEV_USER };
 
+  const auth0 = getAuth0();
   const session = request ? await auth0.getSession(request) : await auth0.getSession();
   if (!session) return { status: "anonymous" };
   return isEditor(session.user)

@@ -64,19 +64,24 @@ export function ButtonLink({
   );
 }
 
+/** Full width by default; a width class passed in (w-64, w-auto…) replaces it. */
+function widthUnlessSet(className?: string) {
+  return className && /(^|\s)w-/.test(className) ? "" : "w-full";
+}
+
 const CONTROL =
-  "w-full rounded-md border border-zinc-300 bg-white px-2.5 py-1.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-500 focus:outline-none focus:ring-2 focus:ring-zinc-200 disabled:bg-zinc-100";
+  "rounded-md border border-zinc-300 bg-white px-2.5 py-1.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-500 focus:outline-none focus:ring-2 focus:ring-zinc-200 disabled:bg-zinc-100";
 
 export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElement>) {
-  return <input className={cx(CONTROL, className)} {...props} />;
+  return <input className={cx(CONTROL, widthUnlessSet(className), className)} {...props} />;
 }
 
 export function Textarea({ className, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
-  return <textarea className={cx(CONTROL, "min-h-24", className)} {...props} />;
+  return <textarea className={cx(CONTROL, "min-h-24", widthUnlessSet(className), className)} {...props} />;
 }
 
 export function Select({ className, ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
-  return <select className={cx(CONTROL, "pr-8", className)} {...props} />;
+  return <select className={cx(CONTROL, "pr-8", widthUnlessSet(className), className)} {...props} />;
 }
 
 export function Field({

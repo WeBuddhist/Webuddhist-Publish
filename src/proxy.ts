@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { auth0 } from "@/lib/auth0";
+import { getAuth0 } from "@/lib/auth0";
 import { getAccess, isDevBypass } from "@/lib/session";
 
 // Runs before every matched request. Mounts the Auth0 routes (/auth/login,
@@ -23,7 +23,7 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
-  const authResponse = await auth0.middleware(request);
+  const authResponse = await getAuth0().middleware(request);
 
   if (pathname.startsWith("/auth/") || PUBLIC_PATHS.has(pathname)) {
     return authResponse;

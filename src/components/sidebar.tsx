@@ -11,7 +11,10 @@ export const NAV: NavGroup[] = [
   { items: [{ href: "/", label: "Dashboard" }] },
   {
     title: "Library",
-    items: [{ href: "/persons", label: "Persons" }],
+    items: [
+      { href: "/texts", label: "Texts" },
+      { href: "/persons", label: "Persons" },
+    ],
   },
   {
     title: "Reference data",
@@ -27,8 +30,13 @@ function isActive(pathname: string, href: string) {
   return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
 }
 
+/** Highlights the current page. Reads the URL, so render it inside <Suspense>. */
 export function Sidebar() {
-  const pathname = usePathname();
+  return <SidebarLinks pathname={usePathname()} />;
+}
+
+/** The links on their own; with an empty pathname nothing is highlighted. */
+export function SidebarLinks({ pathname }: { pathname: string }) {
   return (
     <nav className="flex flex-col gap-5 px-3 py-4">
       {NAV.map((group, i) => (

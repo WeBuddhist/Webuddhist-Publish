@@ -32,6 +32,14 @@ export function useCategories(parentId: string | null) {
   });
 }
 
+export function useText(id: string | null | undefined) {
+  return useQuery({
+    queryKey: ["texts", "one", id],
+    queryFn: () => unwrap(library.GET("/v2/texts/{text_id}", { params: { path: { text_id: id! } } })),
+    enabled: !!id,
+  });
+}
+
 export function useCategory(id: string | null | undefined) {
   return useQuery({
     queryKey: ["categories", "one", id],
