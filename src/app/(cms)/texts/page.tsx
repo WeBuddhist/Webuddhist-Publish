@@ -6,7 +6,7 @@ import { keepPreviousData } from "@tanstack/react-query";
 import { api } from "@/lib/library/client";
 import { displayLocalized } from "@/lib/localized";
 import { useTags, withVariants } from "@/lib/queries";
-import { useDebounced } from "@/lib/use-debounced";
+import { MIN_CHARACTERS, useSearchTerm } from "@/lib/use-search-term";
 import { CategorySelect } from "@/components/category-select";
 import { Pager } from "@/components/pager";
 import { QueryTable } from "@/components/query-table";
@@ -24,12 +24,11 @@ export default function TextsPage() {
   const [bdrc, setBdrc] = useState("");
   const [offset, setOffset] = useState(0);
 
-  const titleQuery = useDebounced(title.trim());
   const filters = {
-    title: titleQuery.length >= 2 ? titleQuery : undefined,
+    title: useSearchTerm(title, MIN_CHARACTERS),
     category_id: categoryId ?? undefined,
     tag_id: tagId ? [tagId] : undefined,
-    bdrc: useDebounced(bdrc.trim()) || undefined,
+    bdrc: useSearchTerm(bdrc),
   };
 
   const languages = api.useQuery(

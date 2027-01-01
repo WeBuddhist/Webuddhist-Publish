@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useParams } from "next/navigation";
 import { Modal } from "@/components/modal";
 import { AudioForm } from "../../audios/audio-form";
+import { editionLabel } from "@/lib/editions";
 import { LICENSES } from "@/lib/enums";
 import { api, library } from "@/lib/library/client";
 import type { components } from "@/lib/library/schema";
@@ -14,7 +15,6 @@ import { ContributionsList } from "@/components/contributions-editor";
 import { QueryTable } from "@/components/query-table";
 import { CategoryNames, TextLink } from "@/components/refs";
 import { TagsCard } from "@/components/tags-card";
-import { editionLabel } from "@/components/edition-label";
 import { Button, ButtonLink, Card, DefinitionList, ErrorBox, Id, Loading, PageHeader, Td } from "@/components/ui";
 import Link from "next/link";
 
@@ -75,7 +75,7 @@ export default function TextPage() {
               ],
               ["Language", <span key="l" className="font-mono">{t.language}</span>],
               ["Categories", <CategoryNames key="c" ids={t.category_ids} />],
-              ["License", LICENSES.find((l) => l.value === t.license)?.label ?? t.license],
+              ["License", LICENSES[t.license]],
               ["Date", t.date],
               ["BDRC", t.bdrc],
               ["Wikidata", t.wiki],

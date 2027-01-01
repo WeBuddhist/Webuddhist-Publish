@@ -1,15 +1,12 @@
 import type { NextRequest } from "next/server";
 import { getLibraryConfig } from "@/lib/library/config";
+import { problem } from "@/lib/problem";
 import { getAccess } from "@/lib/session";
 
 // Proxy from /api/library/v2/... to <LIBRARY_API_URL>/v2/...
 // The library API key is added here, on the server, so it never reaches the browser.
 
 const UPSTREAM_TIMEOUT_MS = 60_000;
-
-function problem(status: number, title: string) {
-  return Response.json({ title, status }, { status, headers: { "content-type": "application/problem+json" } });
-}
 
 /** The content type alone: no other header is passed on, in either direction. */
 function contentType({ headers }: { headers: Headers }): Record<string, string> {

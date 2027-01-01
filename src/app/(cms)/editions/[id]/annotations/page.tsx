@@ -4,14 +4,15 @@ import { useMemo, useState, type ReactNode } from "react";
 import { useParams } from "next/navigation";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { ApiError, unwrap } from "@/lib/api";
+import { canAnnotate } from "@/lib/editions";
 import { BIBLIOGRAPHY_TYPES } from "@/lib/enums";
 import { api, library } from "@/lib/library/client";
 import type { components } from "@/lib/library/schema";
 import { displayLocalized } from "@/lib/localized";
-import { useEditionContent } from "@/lib/queries";
+import { useEdition, useEditionContent } from "@/lib/queries";
 import { singlePagePagination } from "@/lib/text-ops";
 import { ConfirmDelete } from "@/components/confirm-delete";
-import { JsonField, parseJson } from "@/components/json-field";
+import { JsonField } from "@/components/json-field";
 import { Modal } from "@/components/modal";
 import { QueryTable } from "@/components/query-table";
 import { SpanFields, type SpanValue } from "@/components/span-fields";
@@ -42,20 +43,29 @@ function excerpt(chars: string[] | null, start: number, end: number, max = 90) {
   return end - start > max ? `${text}…` : text;
 }
 
+/** Whether the annotations of the page's edition can be changed. */
+function useEditable(): boolean {
+  const { id } = useParams<{ id: string }>();
+  return canAnnotate(useEdition(id).data);
+}
+
 const metadataOf = (name: string) => (name.trim() ? { name: name.trim() } : null);
 
 export default function AnnotationsPage() {
   const { id } = useParams<{ id: string }>();
+  const editable = useEditable();
   const content = useEditionContent(id);
   const chars = useMemo(() => (content.data ? Array.from(content.data) : null), [content.data]);
   const ctx: Ctx = { editionId: id, content: content.data, chars };
 
   return (
     <div className="flex flex-col gap-6">
-      <p className="text-sm text-zinc-600">
-        Annotations point at character positions in the edition&apos;s content. Use “Pick from text” to select a passage
-        instead of typing positions. Annotations can be added and deleted; the library has no editing.
-      </p>
+      {editable && (
+        <p className="text-sm text-zinc-600">
+          Annotations point at character positions in the edition&apos;s content. Use “Pick from text” to select a
+          passage instead of typing positions. Annotations can be added and deleted; the library has no editing.
+        </p>
+      )}
       <ErrorBox error={content.error} />
       <PaginationCard ctx={ctx} />
       <TocCard ctx={ctx} />
@@ -85,19 +95,22 @@ function AnnotationCard({
   extraActions?: ReactNode;
   children: ReactNode;
 }) {
+  const editable = useEditable();
   const [adding, setAdding] = useState(false);
   return (
     <Card
       title={count === undefined ? title : `${title} (${count})`}
       actions={
-        <>
-          {extraActions}
-          {form && (
-            <Button size="sm" onClick={() => setAdding(true)}>
-              {addLabel ?? "+ Add"}
-            </Button>
-          )}
-        </>
+        editable && (
+          <>
+            {extraActions}
+            {form && (
+              <Button size="sm" onClick={() => setAdding(true)}>
+                {addLabel ?? "+ Add"}
+              </Button>
+            )}
+          </>
+        )
       }
     >
       <p className="mb-3 text-xs text-zinc-500">{help}</p>
@@ -131,6 +144,7 @@ function AnnotationTable<T extends { id: string }>({
   /** The cells of an annotation. */
   children: (item: T) => ReactNode;
 }) {
+  const editable = useEditable();
   const [limit, setLimit] = useState(PAGE);
   const hidden = (query.data?.length ?? 0) - limit;
   return (
@@ -140,7 +154,7 @@ function AnnotationTable<T extends { id: string }>({
           <tr key={item.id}>
             {children(item)}
             <Td className="text-right">
-              <ConfirmDelete what={what} onDelete={() => onDelete(item.id)} />
+              {editable && <ConfirmDelete what={what} onDelete={() => onDelete(item.id)} />}
             </Td>
           </tr>
         )}
@@ -270,13 +284,7 @@ function PaginationForm({ ctx, close }: { ctx: Ctx; close: () => void }) {
       close={close}
       disabled={!ctx.content || (mode === "json" && !json.trim())}
       submit={() => {
-        let body: S["PaginationInput"];
-        if (mode === "single") body = singlePagePagination(ctx.content!, reference.trim() || "1");
-        else {
-          const parsed = parseJson<S["PaginationInput"]>(json);
-          if (!parsed.ok) throw new Error(`JSON: ${parsed.error}`);
-          body = parsed.value;
-        }
+        const body = mode === "single" ? singlePagePagination(ctx.content!, reference.trim() || "1") : JSON.parse(json);
         return library.POST("/v2/editions/{edition_id}/pagination", { ...path(ctx.editionId), body });
       }}
     >
@@ -315,6 +323,7 @@ const TOC_EXAMPLE = `{
 }`;
 
 function TocCard({ ctx }: { ctx: Ctx }) {
+  const editable = useEditable();
   const tocs = api.useQuery("get", "/v2/editions/{edition_id}/table-of-contents", path(ctx.editionId));
   return (
     <AnnotationCard
@@ -331,12 +340,14 @@ function TocCard({ ctx }: { ctx: Ctx }) {
         <div key={toc.id} className="mb-3 rounded-md border border-zinc-200 p-3">
           <div className="mb-2 flex items-center justify-between">
             <span className="text-sm font-medium">{toc.metadata?.name ?? "Table of contents"}</span>
-            <ConfirmDelete
-              what="this table of contents"
-              onDelete={() =>
-                library.DELETE("/v2/table-of-contents/{toc_id}", { params: { path: { toc_id: toc.id } } })
-              }
-            />
+            {editable && (
+              <ConfirmDelete
+                what="this table of contents"
+                onDelete={() =>
+                  library.DELETE("/v2/table-of-contents/{toc_id}", { params: { path: { toc_id: toc.id } } })
+                }
+              />
+            )}
           </div>
           <TocSections sections={toc.sections} />
         </div>
@@ -367,14 +378,9 @@ function TocForm({ ctx, close }: { ctx: Ctx; close: () => void }) {
     <AnnotationForm
       close={close}
       disabled={!json.trim()}
-      submit={() => {
-        const parsed = parseJson<S["TableOfContentsInput"]>(json);
-        if (!parsed.ok) throw new Error(`JSON: ${parsed.error}`);
-        return library.POST("/v2/editions/{edition_id}/table-of-contents", {
-          ...path(ctx.editionId),
-          body: parsed.value,
-        });
-      }}
+      submit={() =>
+        library.POST("/v2/editions/{edition_id}/table-of-contents", { ...path(ctx.editionId), body: JSON.parse(json) })
+      }
     >
       <Field label="Table of contents JSON" hint="Titles are language → text maps; spans are character positions.">
         <JsonField value={json} onChange={setJson} rows={16} />

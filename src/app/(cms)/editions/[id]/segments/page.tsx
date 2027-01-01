@@ -6,14 +6,15 @@ import { useParams } from "next/navigation";
 import { keepPreviousData, useMutation } from "@tanstack/react-query";
 import { api, library } from "@/lib/library/client";
 import type { components } from "@/lib/library/schema";
-import { useEditionContent, useSegmentations } from "@/lib/queries";
+import { canAnnotate } from "@/lib/editions";
+import { useEdition, useEditionContent, useSegmentations } from "@/lib/queries";
 import { generateSegments, type SegmentMode } from "@/lib/text-ops";
 import { ConfirmDelete } from "@/components/confirm-delete";
-import { JsonField, parseJson } from "@/components/json-field";
+import { JsonField } from "@/components/json-field";
 import { Pager } from "@/components/pager";
 import { QueryTable } from "@/components/query-table";
 import { useToast } from "@/components/toast";
-import { Badge, Button, Card, ErrorBox, Field, Id, Input, Loading, Select, Td } from "@/components/ui";
+import { Badge, Button, Card, Empty, ErrorBox, Field, Id, Input, Loading, Select, Td } from "@/components/ui";
 
 type Segmentation = components["schemas"]["SegmentationOutput"];
 type SegmentationInput = components["schemas"]["SegmentationInput"];
@@ -22,6 +23,8 @@ const LIMIT = 50;
 
 export default function SegmentsPage() {
   const { id } = useParams<{ id: string }>();
+  const edition = useEdition(id).data;
+  const editable = canAnnotate(edition);
   const segmentations = useSegmentations(id);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
@@ -33,9 +36,10 @@ export default function SegmentsPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      {!segmentations.data[0]?.is_default && <AddSegmentation editionId={id} />}
+      {edition?.excerpt_of && !selected && <Empty>The source edition has no default segmentation.</Empty>}
+      {editable && !segmentations.data[0]?.is_default && <AddSegmentation editionId={id} />}
       {selected && (
-        <SegmentationCard segmentation={selected}>
+        <SegmentationCard segmentation={selected} editable={editable}>
           {segmentations.data.length > 1 && (
             <Select
               aria-label="Segmentation"
@@ -58,19 +62,29 @@ export default function SegmentsPage() {
   );
 }
 
-function SegmentationCard({ segmentation, children }: { segmentation: Segmentation; children: React.ReactNode }) {
+function SegmentationCard({
+  segmentation,
+  editable,
+  children,
+}: {
+  segmentation: Segmentation;
+  editable: boolean;
+  children: React.ReactNode;
+}) {
   const params = { path: { segmentation_id: segmentation.id } };
   return (
     <Card
       title="Segmentation"
       actions={
-        <ConfirmDelete
-          label="Delete segmentation"
-          what="this segmentation"
-          onDelete={() => library.DELETE("/v2/segmentations/{segmentation_id}", { params })}
-        >
-          <p>All its segments are deleted, with their tags and the alignments that use them.</p>
-        </ConfirmDelete>
+        editable && (
+          <ConfirmDelete
+            label="Delete segmentation"
+            what="this segmentation"
+            onDelete={() => library.DELETE("/v2/segmentations/{segmentation_id}", { params })}
+          >
+            <p>All its segments are deleted, with their tags and the alignments that use them.</p>
+          </ConfirmDelete>
+        )
       }
     >
       <div className="flex flex-wrap items-center gap-6 text-sm">
@@ -145,18 +159,11 @@ function AddSegmentation({ editionId }: { editionId: string }) {
 
   const add = useMutation({
     mutationFn: () => {
-      let body: SegmentationInput;
-      if (choice === "json") {
-        const parsed = parseJson<SegmentationInput>(json);
-        if (!parsed.ok) throw new Error(`JSON: ${parsed.error}`);
-        body = parsed.value;
-      } else {
-        body = { segments: preview! };
-      }
-      if (name.trim()) body = { ...body, metadata: { name: name.trim() } };
+      const segmentation: SegmentationInput = choice === "json" ? JSON.parse(json) : { segments: preview! };
+      const metadata = name.trim() ? { name: name.trim() } : segmentation.metadata;
       return library.POST("/v2/editions/{edition_id}/segmentations", {
         params: { path: { edition_id: editionId } },
-        body: { ...body, is_default: true },
+        body: { ...segmentation, metadata, is_default: true },
       });
     },
     onSuccess: () => toast("Segmentation added"),

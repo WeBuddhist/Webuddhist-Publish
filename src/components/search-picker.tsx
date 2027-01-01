@@ -2,15 +2,15 @@
 
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useDebounced } from "@/lib/use-debounced";
+import { MIN_CHARACTERS, useSearchTerm } from "@/lib/use-search-term";
 import { Button, Input, cx } from "./ui";
 
 export type PickerItem = { id: string; label: string; detail?: string | null };
 
 /**
  * Pick one record by searching for it, or by pasting its ID.
- * `search` runs once the query has `minChars` characters; `resolve` turns the
- * current ID into a label so the chosen record is shown by name.
+ * `resolve` turns the current ID into a label, so the chosen record is
+ * shown by name.
  */
 export function SearchPicker({
   value,
@@ -18,8 +18,7 @@ export function SearchPicker({
   search,
   resolve,
   queryKey,
-  placeholder = "Search…",
-  minChars = 2,
+  placeholder,
 }: {
   value: string | null;
   onChange: (id: string | null) => void;
@@ -27,18 +26,17 @@ export function SearchPicker({
   resolve: (id: string) => Promise<PickerItem>;
   /** Unique name for caching, e.g. "persons". */
   queryKey: string;
-  placeholder?: string;
-  minChars?: number;
+  placeholder: string;
 }) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const term = query.trim();
-  const searchTerm = useDebounced(term);
+  const searchTerm = useSearchTerm(query, MIN_CHARACTERS);
 
   const results = useQuery({
     queryKey: ["picker", queryKey, "search", searchTerm],
-    queryFn: () => search(searchTerm),
-    enabled: open && searchTerm.length >= minChars,
+    queryFn: () => search(searchTerm!),
+    enabled: open && !!searchTerm,
     staleTime: 60_000,
   });
 
@@ -87,7 +85,7 @@ export function SearchPicker({
         onFocus={() => setOpen(true)}
         onBlur={() => setTimeout(() => setOpen(false), 150)}
       />
-      {open && term.length >= minChars && (
+      {open && term.length >= MIN_CHARACTERS && (
         <ul className="absolute z-20 mt-1 max-h-72 w-full overflow-y-auto rounded-md border border-zinc-200 bg-white py-1 text-sm shadow-lg">
           {pasteId && (
             <PickerOption onPick={() => onChange(pasteId)}>

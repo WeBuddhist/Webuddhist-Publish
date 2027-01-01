@@ -18,7 +18,7 @@ import { LocalizedEditor } from "@/components/localized-editor";
 import { Modal } from "@/components/modal";
 import { QueryTable } from "@/components/query-table";
 import { recordingLabel } from "@/components/recordings-table";
-import { TextLink } from "@/components/refs";
+import { EditionLink, TextLink } from "@/components/refs";
 import { useToast } from "@/components/toast";
 import {
   Badge,
@@ -92,12 +92,7 @@ export default function RecordingPage() {
             items={[
               ["ID", <Id key="id" value={r.id} />],
               ["Text", <TextLink key="t" id={r.text_id} title={text.data?.title} />],
-              [
-                "Follows edition",
-                <Link key="e" href={`/editions/${r.edition_id}`} className="font-mono text-blue-700 hover:underline">
-                  {r.edition_id}
-                </Link>,
-              ],
+              ["Follows edition", <EditionLink key="e" id={r.edition_id} />],
               [
                 "Audio",
                 <Link key="a" href={`/audios/${r.audio_id}`} className="text-blue-700 hover:underline">
@@ -286,14 +281,14 @@ function CuesForm({
 }) {
   const toast = useToast();
   const [json, setJson] = useState(() => JSON.stringify(current, null, 2));
-  const parsed = parseJson<Cue[]>(json);
-  const problems = parsed.ok ? cueProblems(parsed.value, content === undefined ? undefined : cpLength(content)) : [];
+  const { value: cues } = parseJson<Cue[]>(json);
+  const problems = cues ? cueProblems(cues, content === undefined ? undefined : cpLength(content)) : [];
 
   const generate = useMutation({
     mutationFn: () => cuesFromSegments(recording.edition_id, recording.duration_ms!),
-    onSuccess: (cues) => {
-      setJson(JSON.stringify(cues, null, 2));
-      toast(`${cues.length} draft cues made from the segments`);
+    onSuccess: (drafts) => {
+      setJson(JSON.stringify(drafts, null, 2));
+      toast(`${drafts.length} draft cues made from the segments`);
     },
     meta: { readOnly: true },
   });
@@ -310,7 +305,7 @@ function CuesForm({
       className="flex flex-col gap-4"
       onSubmit={(e) => {
         e.preventDefault();
-        if (parsed.ok) save.mutate({ params: { path: { recording_id: recording.id } }, body: parsed.value });
+        save.mutate({ params: { path: { recording_id: recording.id } }, body: cues! });
       }}
     >
       <div className="flex flex-wrap items-center gap-2">
@@ -345,7 +340,7 @@ function CuesForm({
         onCancel={onClose}
         submitLabel="Save cues"
         pending={save.isPending}
-        disabled={!parsed.ok || !parsed.value.length || problems.length > 0}
+        disabled={!cues?.length || problems.length > 0}
       />
     </form>
   );

@@ -2,7 +2,7 @@ import { diffArrays } from "diff";
 import type { components } from "./library/schema";
 
 type S = components["schemas"];
-export type Span = S["Span"];
+type Span = S["Span"];
 export type ContentOperation = S["ContentOperation"];
 
 // The library counts positions in Unicode code points (Python string indices).
@@ -86,7 +86,7 @@ export function applyOperation(text: string, operation: ContentOperation): strin
 }
 
 /** Spans of every line, each including its line break, covering the whole text. */
-export function lineSpans(content: string): { span: Span; blank: boolean }[] {
+function lineSpans(content: string): { span: Span; blank: boolean }[] {
   const lines: { span: Span; blank: boolean }[] = [];
   let start = 0;
   let pos = 0;

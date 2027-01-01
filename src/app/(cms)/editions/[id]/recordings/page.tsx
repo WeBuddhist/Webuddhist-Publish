@@ -3,7 +3,7 @@
 import { useParams } from "next/navigation";
 import { api } from "@/lib/library/client";
 import { RecordingsTable } from "@/components/recordings-table";
-import { Card, Empty, ErrorBox, Loading } from "@/components/ui";
+import { Card } from "@/components/ui";
 
 export default function EditionRecordingsPage() {
   const { id } = useParams<{ id: string }>();
@@ -17,10 +17,7 @@ export default function EditionRecordingsPage() {
         Recordings that follow this edition: their cues point into its text. Upload recordings from the text&apos;s
         audios.
       </p>
-      {recordings.isPending && <Loading />}
-      <ErrorBox error={recordings.error} />
-      {recordings.data?.length === 0 && <Empty>No recordings follow this edition.</Empty>}
-      {!!recordings.data?.length && <RecordingsTable recordings={recordings.data} showEdition={false} />}
+      <RecordingsTable query={recordings} empty="No recordings follow this edition." showEdition={false} />
     </Card>
   );
 }

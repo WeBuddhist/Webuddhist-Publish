@@ -26,12 +26,18 @@ export default function ApplicationsPage() {
       />
       <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
         <Card title={applications.data ? `${applications.data.length} applications` : "Applications"}>
-          <QueryTable query={applications} items={applications.data} head={["ID", ""]} empty="No applications yet.">
+          <QueryTable
+            query={applications}
+            items={applications.data}
+            head={["ID", "Name", ""]}
+            empty="No applications yet."
+          >
             {(a) => (
               <tr key={a.id}>
                 <Td>
                   <Id value={a.id} />
                 </Td>
+                <Td>{a.name}</Td>
                 <Td className="text-right">
                   <ConfirmDelete
                     what={`the application “${a.id}”`}

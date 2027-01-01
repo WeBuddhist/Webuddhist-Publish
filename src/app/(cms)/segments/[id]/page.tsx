@@ -9,7 +9,7 @@ import { displayLocalized } from "@/lib/localized";
 import { useLanguages } from "@/lib/queries";
 import { Pager } from "@/components/pager";
 import { QueryTable } from "@/components/query-table";
-import { TextLink } from "@/components/refs";
+import { EditionLink, TextLink } from "@/components/refs";
 import { TagsCard } from "@/components/tags-card";
 import { Badge, Card, DefinitionList, ErrorBox, Id, Loading, PageHeader, Select, Td } from "@/components/ui";
 
@@ -48,12 +48,7 @@ export default function SegmentPage() {
                 ["Span", `${s.lines[0].start}–${s.lines.at(-1)!.end}`],
                 ["Lines", s.lines.length],
                 ["Text", <TextLink key="x" id={s.text_id} title={s.title} />],
-                [
-                  "Edition",
-                  <Link key="e" href={`/editions/${s.edition_id}`} className="text-blue-700 hover:underline">
-                    {s.edition_id}
-                  </Link>,
-                ],
+                ["Edition", <EditionLink key="e" id={s.edition_id} />],
               ]}
             />
           </Card>

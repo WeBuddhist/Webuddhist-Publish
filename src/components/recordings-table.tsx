@@ -4,7 +4,9 @@ import Link from "next/link";
 import type { components } from "@/lib/library/schema";
 import { formatBytes, formatDuration } from "@/lib/format";
 import { displayLocalized } from "@/lib/localized";
-import { Badge, Id, Table, Td } from "./ui";
+import { QueryTable } from "./query-table";
+import { EditionLink } from "./refs";
+import { Badge, Id, Td } from "./ui";
 
 type Recording = components["schemas"]["RecordingOutput"];
 
@@ -14,17 +16,25 @@ export function recordingLabel(r: Recording): string {
 
 /** Recordings with a link to each one's page; `actions` adds buttons per row. */
 export function RecordingsTable({
-  recordings,
+  query,
+  empty,
   actions,
   showEdition = true,
 }: {
-  recordings: Recording[];
+  query: { isPending: boolean; error: unknown; data?: Recording[] };
+  /** Shown when there are no recordings. */
+  empty: string;
   actions?: (r: Recording) => React.ReactNode;
   showEdition?: boolean;
 }) {
   return (
-    <Table head={["Recording", "Format", "Size", "Duration", ...(showEdition ? ["Follows edition"] : []), "ID", ""]}>
-      {recordings.map((r) => (
+    <QueryTable
+      query={query}
+      items={query.data}
+      head={["Recording", "Format", "Size", "Duration", ...(showEdition ? ["Follows edition"] : []), "ID", ""]}
+      empty={empty}
+    >
+      {(r) => (
         <tr key={r.id}>
           <Td>
             <Link href={`/recordings/${r.id}`} className="font-medium text-blue-700 hover:underline">
@@ -37,10 +47,8 @@ export function RecordingsTable({
           <Td className="whitespace-nowrap">{formatBytes(r.size_bytes)}</Td>
           <Td className="font-mono text-xs">{formatDuration(r.duration_ms)}</Td>
           {showEdition && (
-            <Td>
-              <Link href={`/editions/${r.edition_id}`} className="font-mono text-xs text-blue-700 hover:underline">
-                {r.edition_id}
-              </Link>
+            <Td className="font-mono text-xs">
+              <EditionLink id={r.edition_id} />
             </Td>
           )}
           <Td>
@@ -48,7 +56,7 @@ export function RecordingsTable({
           </Td>
           <Td className="text-right whitespace-nowrap">{actions?.(r)}</Td>
         </tr>
-      ))}
-    </Table>
+      )}
+    </QueryTable>
   );
 }

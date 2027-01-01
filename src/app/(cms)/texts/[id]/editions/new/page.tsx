@@ -10,7 +10,7 @@ import type { components } from "@/lib/library/schema";
 import { displayLocalized, type Localized } from "@/lib/localized";
 import { useText } from "@/lib/queries";
 import { cpLength, generateSegments, singlePagePagination } from "@/lib/text-ops";
-import { JsonField, parseJson } from "@/components/json-field";
+import { JsonField } from "@/components/json-field";
 import { LocalizedEditor } from "@/components/localized-editor";
 import { LocalizedListEditor } from "@/components/localized-list-editor";
 import { useToast } from "@/components/toast";
@@ -83,24 +83,18 @@ export default function NewEditionPage() {
       const body: S["EditionRequestModel"] = { metadata };
 
       if (isExcerpt) {
-        const parsed = parseJson<S["ExcerptSource"]>(excerptJson);
-        if (!parsed.ok) throw new Error(`Excerpt JSON: ${parsed.error}`);
-        body.excerpt_of = parsed.value;
+        body.excerpt_of = JSON.parse(excerptJson);
       } else {
         body.content = content;
         if (segChoice === "json") {
-          const parsed = parseJson<S["SegmentationInput"]>(segJson);
-          if (!parsed.ok) throw new Error(`Segmentation JSON: ${parsed.error}`);
-          body.segmentation = parsed.value;
+          body.segmentation = JSON.parse(segJson);
         } else if (segChoice === "line" || segChoice === "paragraph") {
           body.segmentation = { segments: generateSegments(content, segChoice) };
         }
         if (paginationAllowed && pageChoice === "single") {
           body.pagination = singlePagePagination(content, pageRef.trim() || "1");
         } else if (paginationAllowed && pageChoice === "json") {
-          const parsed = parseJson<S["PaginationInput"]>(pageJson);
-          if (!parsed.ok) throw new Error(`Pagination JSON: ${parsed.error}`);
-          body.pagination = parsed.value;
+          body.pagination = JSON.parse(pageJson);
         }
       }
       return unwrap(library.POST("/v2/texts/{text_id}/editions", { params: { path: { text_id: textId } }, body }));
@@ -205,11 +199,7 @@ export default function NewEditionPage() {
                   <p className="text-sm text-zinc-600">{generated.length.toLocaleString()} segments will be created.</p>
                 )}
                 {segChoice === "json" && (
-                  <JsonField
-                    value={segJson}
-                    onChange={setSegJson}
-                    rows={10}
-                  />
+                  <JsonField value={segJson} onChange={setSegJson} rows={10} />
                 )}
               </div>
             </Card>

@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { canAlign, editionLabel } from "@/lib/editions";
 import { useEdition, useTextEditions } from "@/lib/queries";
-import { editionLabel } from "./edition-label";
 import { TextPicker } from "./pickers";
 import { Select } from "./ui";
 
@@ -24,7 +24,7 @@ export function EditionPicker({
   const [textId, setTextId] = useState<string | null>(null);
   const chosenText = textId ?? current.data?.text_id ?? null;
   const editions = useTextEditions(chosenText);
-  const pickable = editions.data?.filter((e) => e.type !== "excerpt" && e.type !== "transliteration");
+  const pickable = editions.data?.filter(canAlign);
 
   return (
     <div className="flex flex-col gap-2">

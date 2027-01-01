@@ -6,7 +6,7 @@ import { api, library } from "@/lib/library/client";
 import type { components } from "@/lib/library/schema";
 import { displayLocalized, type Localized } from "@/lib/localized";
 import { mergePatch } from "@/lib/merge-patch";
-import { useDebounced } from "@/lib/use-debounced";
+import { MIN_CHARACTERS, useSearchTerm } from "@/lib/use-search-term";
 import { ConfirmDelete } from "@/components/confirm-delete";
 import { LocalizedEditor } from "@/components/localized-editor";
 import { LocalizedListEditor } from "@/components/localized-list-editor";
@@ -26,11 +26,9 @@ export default function PersonsPage() {
   const [offset, setOffset] = useState(0);
   const [editing, setEditing] = useState<Person | "new" | null>(null);
 
-  // The library needs at least 2 characters to search by name.
-  const nameQuery = useDebounced(name.trim());
   const query = {
-    name: nameQuery.length >= 2 ? nameQuery : undefined,
-    bdrc: useDebounced(bdrc.trim()) || undefined,
+    name: useSearchTerm(name, MIN_CHARACTERS),
+    bdrc: useSearchTerm(bdrc),
     limit: LIMIT,
     offset,
   };

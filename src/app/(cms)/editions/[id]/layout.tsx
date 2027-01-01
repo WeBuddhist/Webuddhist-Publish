@@ -1,10 +1,11 @@
 "use client";
 
 import { useParams } from "next/navigation";
+import { editionLabel } from "@/lib/editions";
 import type { components } from "@/lib/library/schema";
 import { displayLocalized } from "@/lib/localized";
 import { useEdition, useText } from "@/lib/queries";
-import { editionLabel } from "@/components/edition-label";
+import { EditionLink } from "@/components/refs";
 import { LinkTabs } from "@/components/tabs";
 import { Badge, ErrorBox, Loading, PageHeader } from "@/components/ui";
 import { EDITION_TABS } from "./tabs";
@@ -45,6 +46,13 @@ function EditionHeader({ edition }: { edition: components["schemas"]["EditionOut
         ]}
       />
       <LinkTabs tabs={EDITION_TABS.map((t) => ({ href: `/editions/${edition.id}${t.path}`, label: t.label }))} />
+      {edition.excerpt_of && (
+        <p className="mb-6 text-sm text-zinc-600">
+          The content and annotations of this excerpt come from{" "}
+          <EditionLink id={edition.excerpt_of.edition_id}>its source edition</EditionLink>{" "}
+          and can only be changed there.
+        </p>
+      )}
     </>
   );
 }

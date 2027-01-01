@@ -7,6 +7,7 @@ import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import { readAll, unwrap } from "@/lib/api";
 import { api, library } from "@/lib/library/client";
 import type { components } from "@/lib/library/schema";
+import { canAlign } from "@/lib/editions";
 import { useEdition, useSegmentations, useTexts } from "@/lib/queries";
 import { ConfirmDelete } from "@/components/confirm-delete";
 import { EditionPicker } from "@/components/edition-picker";
@@ -81,6 +82,7 @@ export default function AlignmentsPage() {
   const [editing, setEditing] = useState<{ source: string; target: string | null } | null>(null);
   const [viewing, setViewing] = useState<Alignment | null>(null);
 
+  const edition = useEdition(id);
   const segmentations = useSegmentations(id);
   const defaultSegmentation = segmentations.data?.find((s) => s.is_default);
   const segmentationIds = segmentations.data?.map((s) => s.id);
@@ -105,7 +107,8 @@ export default function AlignmentsPage() {
       <Card
         title={alignments.data ? `Alignments (${alignments.data.length})` : "Alignments"}
         actions={
-          defaultSegmentation && (
+          defaultSegmentation &&
+          canAlign(edition.data) && (
             <Button size="sm" onClick={() => setEditing({ source: defaultSegmentation.id, target: null })}>
               + Align with another edition
             </Button>

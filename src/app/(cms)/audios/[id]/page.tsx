@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useMutation } from "@tanstack/react-query";
 import { unwrap } from "@/lib/api";
+import { editionLabel } from "@/lib/editions";
 import { LICENSES } from "@/lib/enums";
 import { api, library } from "@/lib/library/client";
 import type { components } from "@/lib/library/schema";
@@ -11,7 +12,6 @@ import { displayLocalized, type Localized } from "@/lib/localized";
 import { useAudio, useText, useTextEditions } from "@/lib/queries";
 import { ConfirmDelete } from "@/components/confirm-delete";
 import { ContributionsList } from "@/components/contributions-editor";
-import { editionLabel } from "@/components/edition-label";
 import { LocalizedEditor } from "@/components/localized-editor";
 import { Modal } from "@/components/modal";
 import { RecordingsTable } from "@/components/recordings-table";
@@ -21,7 +21,6 @@ import {
   Button,
   Card,
   DefinitionList,
-  Empty,
   ErrorBox,
   Field,
   FormActions,
@@ -79,7 +78,7 @@ export default function AudioPage() {
               ["ID", <Id key="id" value={a.id} />],
               ["Text", <TextLink key="t" id={a.text_id} title={text.data?.title} />],
               ["Language", <span key="l" className="font-mono">{a.language}</span>],
-              ["License", LICENSES.find((l) => l.value === a.license)?.label ?? a.license],
+              ["License", LICENSES[a.license]],
               ["Date", a.date],
             ]}
           />
@@ -98,24 +97,20 @@ export default function AudioPage() {
           </Button>
         }
       >
-        {recordings.isPending && <Loading />}
-        <ErrorBox error={recordings.error} />
-        {recordings.data?.length === 0 && <Empty>No recordings yet.</Empty>}
-        {!!recordings.data?.length && (
-          <RecordingsTable
-            recordings={recordings.data}
-            actions={(r) => (
-              <ConfirmDelete
-                what="this recording"
-                onDelete={() =>
-                  library.DELETE("/v2/recordings/{recording_id}", { params: { path: { recording_id: r.id } } })
-                }
-              >
-                <p>Its cues are deleted too. The audio file itself stays in storage.</p>
-              </ConfirmDelete>
-            )}
-          />
-        )}
+        <RecordingsTable
+          query={recordings}
+          empty="No recordings yet."
+          actions={(r) => (
+            <ConfirmDelete
+              what="this recording"
+              onDelete={() =>
+                library.DELETE("/v2/recordings/{recording_id}", { params: { path: { recording_id: r.id } } })
+              }
+            >
+              <p>Its cues are deleted too. The audio file itself stays in storage.</p>
+            </ConfirmDelete>
+          )}
+        />
       </Card>
 
       <Modal open={editing} onClose={() => setEditing(false)} title="Edit audio" wide>

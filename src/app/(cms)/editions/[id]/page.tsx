@@ -8,7 +8,7 @@ import { library } from "@/lib/library/client";
 import { useEdition, useEditionContent, useText } from "@/lib/queries";
 import { applyOperation, contentOperations, cpLength } from "@/lib/text-ops";
 import { ConfirmDelete } from "@/components/confirm-delete";
-import { TextLink } from "@/components/refs";
+import { EditionLink, TextLink } from "@/components/refs";
 import { useToast } from "@/components/toast";
 import { Button, Card, DefinitionList, ErrorBox, Id, Loading, Textarea } from "@/components/ui";
 
@@ -44,11 +44,20 @@ export default function EditionOverviewPage() {
               ["Wikidata", e.wiki],
               [
                 "Excerpt of",
-                e.excerpt_of ? (
-                  <a key="x" href={`/editions/${e.excerpt_of.edition_id}`} className="text-blue-700 hover:underline">
+                e.excerpt_of && (
+                  <EditionLink key="x" id={e.excerpt_of.edition_id}>
                     {e.excerpt_of.edition_id} ({e.excerpt_of.spans.length} spans)
-                  </a>
-                ) : null,
+                  </EditionLink>
+                ),
+              ],
+              [
+                "Transliteration of",
+                e.transliteration_of && (
+                  <span key="tr">
+                    <EditionLink id={e.transliteration_of.edition_id} /> for readers of {e.phonetics_for}
+                    {e.style && `, in the style of ${e.style}`}
+                  </span>
+                ),
               ],
             ]}
           />
@@ -73,9 +82,6 @@ export default function EditionOverviewPage() {
       </div>
       {e.excerpt_of ? (
         <Card title="Content">
-          <p className="text-sm text-zinc-600">
-            An excerpt&apos;s content comes from the spans of its source edition, so it can&apos;t be edited here.
-          </p>
           <ContentViewer editionId={id} />
         </Card>
       ) : (
@@ -106,7 +112,7 @@ function ContentViewer({ editionId }: { editionId: string }) {
   if (content.isPending) return <Loading />;
   if (content.error) return <ErrorBox error={content.error} />;
   return (
-    <pre className="mt-3 max-h-[60vh] overflow-auto rounded-md bg-zinc-50 p-3 text-sm whitespace-pre-wrap">
+    <pre className="max-h-[60vh] overflow-auto rounded-md bg-zinc-50 p-3 text-sm whitespace-pre-wrap">
       {content.data}
     </pre>
   );

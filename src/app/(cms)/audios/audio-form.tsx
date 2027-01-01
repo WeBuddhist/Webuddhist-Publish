@@ -88,9 +88,9 @@ export function AudioForm({
         </Field>
         <Field label="License">
           <Select value={license} onChange={(e) => setLicense(e.target.value as S["LicenseType"])}>
-            {LICENSES.map((l) => (
-              <option key={l.value} value={l.value}>
-                {l.label}
+            {Object.entries(LICENSES).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
               </option>
             ))}
           </Select>

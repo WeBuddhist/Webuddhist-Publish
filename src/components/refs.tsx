@@ -1,9 +1,12 @@
 "use client";
 
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { displayLocalized, type Localized } from "@/lib/localized";
 import { useCategory, useTags } from "@/lib/queries";
 import { Badge } from "./ui";
+
+// Small components that show other records.
 
 /** Shows the ID until the title is there. To show several texts, read their titles with `useTexts`. */
 export function TextLink({ id, title }: { id: string; title: Localized | undefined }) {
@@ -14,7 +17,13 @@ export function TextLink({ id, title }: { id: string; title: Localized | undefin
   );
 }
 
-// Small components that show records by name given only their IDs.
+export function EditionLink({ id, children = id }: { id: string; children?: ReactNode }) {
+  return (
+    <Link href={`/editions/${id}`} className="text-blue-700 hover:underline">
+      {children}
+    </Link>
+  );
+}
 
 export function CategoryNames({ ids }: { ids: string[] }) {
   if (!ids.length) return <span className="text-zinc-400">—</span>;
