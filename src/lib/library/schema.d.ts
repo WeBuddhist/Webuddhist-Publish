@@ -132,7 +132,8 @@ export interface paths {
          * Update Text
          * @description Change a text. Only the fields and languages in the request change, and `null` removes one.
          *
-         *     What it translates, comments on or is a part of can't change.
+         *     What it translates, comments on or is a part of can't change. A translation and its original can't get the same
+         *     language.
          */
         patch: operations["update_text"];
         trace?: never;
@@ -2859,7 +2860,7 @@ export interface components {
             commentary_of: string | null;
             /**
              * Translation Of
-             * @description The text that this one translates.
+             * @description The text that this one translates. It has to be in another language.
              */
             translation_of: string | null;
             /**
@@ -3226,7 +3227,7 @@ export interface components {
             commentary_of?: string | null;
             /**
              * Translation Of
-             * @description The text that this one translates.
+             * @description The text that this one translates. It has to be in another language.
              */
             translation_of?: string | null;
             /**
@@ -3329,7 +3330,7 @@ export interface components {
             commentary_of: string | null;
             /**
              * Translation Of
-             * @description The text that this one translates.
+             * @description The text that this one translates. It has to be in another language.
              */
             translation_of: string | null;
             /**
@@ -3470,7 +3471,7 @@ export interface components {
             commentary_of: string | null;
             /**
              * Translation Of
-             * @description The text that this one translates.
+             * @description The text that this one translates. It has to be in another language.
              */
             translation_of: string | null;
             /**

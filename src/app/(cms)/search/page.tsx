@@ -134,7 +134,7 @@ export default function SearchPage() {
             <ol className="flex flex-col divide-y divide-zinc-100">
               {results.data.map((r) => (
                 <ResultRow
-                  key={`${r.edition_id}-${r.context_span.start}`}
+                  key={`${r.edition_id}-${(r.match_span ?? r.context_span).start}`}
                   result={r}
                   title={texts.data?.get(r.text_id)?.title}
                 />

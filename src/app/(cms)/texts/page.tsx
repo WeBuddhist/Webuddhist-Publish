@@ -70,6 +70,9 @@ export default function TextsPage() {
           />
           <Select className="w-auto" value={language} onChange={(e) => reset(setLanguage)(e.target.value)}>
             <option value="">All languages</option>
+            {language && !languages.data?.some((l) => l.code === language) && (
+              <option value={language}>{language} (0)</option>
+            )}
             {languages.data?.map((l) => (
               <option key={l.code} value={l.code}>
                 {l.name} ({l.text_count})
