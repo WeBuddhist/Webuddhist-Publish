@@ -3,134 +3,135 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useParams } from "next/navigation";
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { unwrap } from "@/lib/api";
-import { library } from "@/lib/library/client";
+import { keepPreviousData, useMutation } from "@tanstack/react-query";
+import { api, library } from "@/lib/library/client";
 import type { components } from "@/lib/library/schema";
-import { useEditionContent, useSegmentation } from "@/lib/queries";
+import { useEditionContent, useSegmentations } from "@/lib/queries";
 import { generateSegments, type SegmentMode } from "@/lib/text-ops";
 import { ConfirmDelete } from "@/components/confirm-delete";
 import { JsonField, parseJson } from "@/components/json-field";
 import { Pager } from "@/components/pager";
+import { QueryTable } from "@/components/query-table";
 import { useToast } from "@/components/toast";
-import { Badge, Button, Card, Empty, ErrorBox, Field, Id, Input, Loading, Select, Table, Td } from "@/components/ui";
+import { Badge, Button, Card, ErrorBox, Field, Id, Input, Loading, Select, Td } from "@/components/ui";
 
+type Segmentation = components["schemas"]["SegmentationOutput"];
 type SegmentationInput = components["schemas"]["SegmentationInput"];
 
 const LIMIT = 50;
 
 export default function SegmentsPage() {
   const { id } = useParams<{ id: string }>();
-  const segmentation = useSegmentation(id);
-  const queryClient = useQueryClient();
-  const refresh = () => {
-    queryClient.invalidateQueries({ queryKey: ["segmentation", id] });
-    queryClient.invalidateQueries({ queryKey: ["segments", id] });
-  };
+  const segmentations = useSegmentations(id);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
 
-  if (segmentation.isPending) return <Loading />;
-  if (segmentation.error) return <ErrorBox error={segmentation.error} />;
+  if (segmentations.isPending) return <Loading />;
+  if (segmentations.error) return <ErrorBox error={segmentations.error} />;
 
-  if (!segmentation.data) return <AddSegmentation editionId={id} onAdded={refresh} />;
+  // The default one is the first.
+  const selected = segmentations.data.find((s) => s.id === selectedId) ?? segmentations.data.at(0);
 
   return (
     <div className="flex flex-col gap-6">
-      <Card
-        title="Segmentation"
-        actions={
-          <ConfirmDelete
-            label="Delete segmentation"
-            what="this edition's segmentation"
-            onDelete={() =>
-              unwrap(library.DELETE("/v2/editions/{edition_id}/segmentation", { params: { path: { edition_id: id } } }))
-            }
-            onDone={refresh}
-          >
-            <p>All its segments are deleted, with their tags and the alignments that use them.</p>
-          </ConfirmDelete>
-        }
-      >
-        <div className="flex flex-wrap gap-6 text-sm">
-          <span>
-            ID <Id value={segmentation.data.id} />
-          </span>
-          {segmentation.data.metadata?.name && <span>Name: {segmentation.data.metadata.name}</span>}
-        </div>
-      </Card>
-      <SegmentsList editionId={id} />
+      {!segmentations.data[0]?.is_default && <AddSegmentation editionId={id} />}
+      {selected && (
+        <SegmentationCard segmentation={selected}>
+          {segmentations.data.length > 1 && (
+            <Select
+              aria-label="Segmentation"
+              className="w-auto"
+              value={selected.id}
+              onChange={(e) => setSelectedId(e.target.value)}
+            >
+              {segmentations.data.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.metadata?.name ?? s.id}
+                  {s.is_default && " (default)"}
+                </option>
+              ))}
+            </Select>
+          )}
+        </SegmentationCard>
+      )}
+      {selected && <SegmentsList key={selected.id} segmentationId={selected.id} />}
     </div>
   );
 }
 
-function SegmentsList({ editionId }: { editionId: string }) {
-  const [offset, setOffset] = useState(0);
-  const content = useEditionContent(editionId);
-  const segments = useQuery({
-    queryKey: ["segments", editionId, offset],
-    queryFn: () =>
-      unwrap(
-        library.GET("/v2/editions/{edition_id}/segmentation/segments", {
-          params: { path: { edition_id: editionId }, query: { limit: LIMIT, offset } },
-        }),
-      ),
-    placeholderData: keepPreviousData,
-  });
+function SegmentationCard({ segmentation, children }: { segmentation: Segmentation; children: React.ReactNode }) {
+  const params = { path: { segmentation_id: segmentation.id } };
+  return (
+    <Card
+      title="Segmentation"
+      actions={
+        <ConfirmDelete
+          label="Delete segmentation"
+          what="this segmentation"
+          onDelete={() => library.DELETE("/v2/segmentations/{segmentation_id}", { params })}
+        >
+          <p>All its segments are deleted, with their tags and the alignments that use them.</p>
+        </ConfirmDelete>
+      }
+    >
+      <div className="flex flex-wrap items-center gap-6 text-sm">
+        {children}
+        <span>
+          ID <Id value={segmentation.id} />
+        </span>
+        {segmentation.metadata?.name && <span>Name: {segmentation.metadata.name}</span>}
+      </div>
+    </Card>
+  );
+}
 
-  // Split the content into code points once, to cut out each segment's text.
-  const chars = useMemo(() => (content.data ? Array.from(content.data) : null), [content.data]);
+function SegmentsList({ segmentationId }: { segmentationId: string }) {
+  const [offset, setOffset] = useState(0);
+  const segments = api.useQuery(
+    "get",
+    "/v2/segmentations/{segmentation_id}/segments",
+    { params: { path: { segmentation_id: segmentationId }, query: { limit: LIMIT, offset } } },
+    { placeholderData: keepPreviousData },
+  );
 
   return (
     <Card title="Segments">
-      {segments.isPending && <Loading />}
-      <ErrorBox error={segments.error} />
-      {segments.data?.items.length === 0 && <Empty>No segments.</Empty>}
-      {!!segments.data?.items.length && (
-        <Table head={["#", "Ref.", "Type", "Span", "Text", ""]}>
-          {segments.data.items.map((s, i) => {
-            const start = s.lines[0].start;
-            const end = s.lines.at(-1)!.end;
-            return (
-              <tr key={s.id}>
-                <Td className="text-zinc-500">{offset + i + 1}</Td>
-                <Td className="font-mono text-xs">{s.reference}</Td>
-                <Td>
-                  <Badge>{s.type ?? "paragraph"}</Badge>
-                </Td>
-                <Td className="font-mono text-xs whitespace-nowrap text-zinc-600">
-                  {start}–{end}
-                  {s.lines.length > 1 && <span className="text-zinc-400"> · {s.lines.length} lines</span>}
-                </Td>
-                <Td className="max-w-xl">
-                  <span className="line-clamp-3 whitespace-pre-wrap">
-                    {chars ? chars.slice(start, end).join("") : "…"}
-                  </span>
-                </Td>
-                <Td className="text-right">
-                  <Link href={`/segments/${s.id}`} className="text-sm text-blue-700 hover:underline">
-                    Open
-                  </Link>
-                </Td>
-              </tr>
-            );
-          })}
-        </Table>
-      )}
-      {segments.data && (
-        <Pager
-          offset={offset}
-          limit={LIMIT}
-          count={segments.data.items.length}
-          hasMore={segments.data.has_more}
-          onChange={setOffset}
-        />
-      )}
+      <QueryTable
+        query={segments}
+        items={segments.data?.items}
+        head={["#", "Ref.", "Type", "Span", "Text", ""]}
+        empty="No segments."
+      >
+        {(s, i) => (
+          <tr key={s.id}>
+            <Td className="text-zinc-500">{offset + i + 1}</Td>
+            <Td className="font-mono text-xs">{s.reference}</Td>
+            <Td>
+              <Badge>{s.type}</Badge>
+            </Td>
+            <Td className="font-mono text-xs whitespace-nowrap text-zinc-600">
+              {s.lines[0].start}–{s.lines.at(-1)!.end}
+              {s.lines.length > 1 && <span className="text-zinc-400"> · {s.lines.length} lines</span>}
+            </Td>
+            <Td className="max-w-xl">
+              <span className="line-clamp-3 whitespace-pre-wrap">{s.text_lines.join("")}</span>
+            </Td>
+            <Td className="text-right">
+              <Link href={`/segments/${s.id}`} className="text-sm text-blue-700 hover:underline">
+                Open
+              </Link>
+            </Td>
+          </tr>
+        )}
+      </QueryTable>
+      <Pager page={segments.data} offset={offset} limit={LIMIT} onChange={setOffset} />
     </Card>
   );
 }
 
 type Choice = SegmentMode | "json";
 
-function AddSegmentation({ editionId, onAdded }: { editionId: string; onAdded: () => void }) {
+/** Adds the default segmentation. */
+function AddSegmentation({ editionId }: { editionId: string }) {
   const toast = useToast();
   const content = useEditionContent(editionId);
   const [choice, setChoice] = useState<Choice>("paragraph");
@@ -153,22 +154,20 @@ function AddSegmentation({ editionId, onAdded }: { editionId: string; onAdded: (
         body = { segments: preview! };
       }
       if (name.trim()) body = { ...body, metadata: { name: name.trim() } };
-      return unwrap(
-        library.POST("/v2/editions/{edition_id}/segmentation", { params: { path: { edition_id: editionId } }, body }),
-      );
+      return library.POST("/v2/editions/{edition_id}/segmentations", {
+        params: { path: { edition_id: editionId } },
+        body: { ...body, is_default: true },
+      });
     },
-    onSuccess: () => {
-      toast("Segmentation added");
-      onAdded();
-    },
+    onSuccess: () => toast("Segmentation added"),
   });
 
   return (
     <Card title="Add segmentation">
       <div className="flex flex-col gap-4">
         <p className="text-sm text-zinc-600">
-          This edition has no segmentation yet. Segments are the units used for alignment, search and tags; they
-          must cover the content with no gaps.
+          This edition has no default segmentation yet. Its segments are the units used for alignment, search and tags;
+          they must cover the content with no gaps.
         </p>
         <Field label="How to split">
           <Select value={choice} onChange={(e) => setChoice(e.target.value as Choice)}>

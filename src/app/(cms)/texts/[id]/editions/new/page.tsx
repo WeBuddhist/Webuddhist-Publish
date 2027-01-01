@@ -2,7 +2,7 @@
 
 import { useDeferredValue, useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { unwrap } from "@/lib/api";
 import { EDITION_TYPES } from "@/lib/enums";
 import { library } from "@/lib/library/client";
@@ -30,7 +30,6 @@ export default function NewEditionPage() {
   const { id: textId } = useParams<{ id: string }>();
   const router = useRouter();
   const toast = useToast();
-  const queryClient = useQueryClient();
   const text = useText(textId);
 
   const [type, setType] = useState<EditionType>("critical");
@@ -67,6 +66,8 @@ export default function NewEditionPage() {
   if (segmentationRequired && segChoice === "none") problems.push("Critical editions need a segmentation.");
   if (paginationRequired && pageChoice === "none") problems.push("Diplomatic editions need a pagination.");
   if (type === "diplomatic" && !bdrc.trim()) problems.push("Diplomatic editions need a BDRC ID.");
+  if (type === "critical" && bdrc.trim()) problems.push("Critical editions take no BDRC ID.");
+  if (altIncipits.length && !incipit) problems.push("Alternative incipit titles need an incipit title.");
 
   const create = useMutation({
     mutationFn: async () => {
@@ -77,7 +78,7 @@ export default function NewEditionPage() {
         bdrc: bdrc.trim() || null,
         wiki: wiki.trim() || null,
         incipit_title: incipit,
-        alt_incipit_titles: altIncipits.length ? altIncipits : null,
+        alt_incipit_titles: altIncipits,
       };
       const body: S["EditionRequestModel"] = { metadata };
 
@@ -106,8 +107,6 @@ export default function NewEditionPage() {
     },
     onSuccess: ({ id }) => {
       toast("Edition created");
-      queryClient.invalidateQueries({ queryKey: ["editions"] });
-      queryClient.invalidateQueries({ queryKey: ["texts"] });
       router.push(`/editions/${id}`);
     },
   });

@@ -1,111 +1,90 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { ApiError, unwrap } from "./api";
-import { library } from "./library/client";
+import { unwrap } from "./api";
+import { api, library } from "./library/client";
 
-// Shared lookups used by many screens. Each list is fetched once and cached.
+// Requests used by several screens.
 
+type MaybeId = string | null | undefined;
+
+const RARELY_CHANGES = { staleTime: 5 * 60_000 };
+
+/** Puts the variants of each language behind it in one list. */
+export function withVariants<T extends object>(languages: (T & { variants: T[] })[]): T[] {
+  return languages.flatMap((language) => [language, ...language.variants]);
+}
+
+/** All languages, each followed by its variants, such as zh and then zh-Hant. */
 export function useLanguages() {
-  return useQuery({
-    queryKey: ["languages"],
-    queryFn: () => unwrap(library.GET("/v2/languages")),
-    staleTime: 5 * 60_000,
-  });
+  return api.useQuery(
+    "get",
+    "/v2/languages",
+    {},
+    { select: (languages) => withVariants(languages), ...RARELY_CHANGES },
+  );
 }
 
 export function useTags() {
-  return useQuery({
-    queryKey: ["tags"],
-    queryFn: () => unwrap(library.GET("/v2/tags")),
-    staleTime: 5 * 60_000,
-  });
+  return api.useQuery("get", "/v2/tags", {}, RARELY_CHANGES);
 }
 
 /** Categories under `parentId`, or the top-level ones when it is null. */
 export function useCategories(parentId: string | null) {
-  return useQuery({
-    queryKey: ["categories", "children", parentId],
-    queryFn: () =>
-      unwrap(library.GET("/v2/categories", { params: { query: parentId ? { parent_id: parentId } : {} } })),
-    staleTime: 5 * 60_000,
-  });
+  return api.useQuery("get", "/v2/categories", { params: { query: { parent_id: parentId } } }, RARELY_CHANGES);
 }
 
-export function useText(id: string | null | undefined) {
-  return useQuery({
-    queryKey: ["texts", "one", id],
-    queryFn: () => unwrap(library.GET("/v2/texts/{text_id}", { params: { path: { text_id: id! } } })),
-    enabled: !!id,
-  });
+export function useCategory(id: string) {
+  return api.useQuery("get", "/v2/categories/{category_id}", { params: { path: { category_id: id } } }, RARELY_CHANGES);
 }
 
-export function useEdition(id: string | null | undefined) {
-  return useQuery({
-    queryKey: ["editions", "one", id],
-    queryFn: () => unwrap(library.GET("/v2/editions/{edition_id}", { params: { path: { edition_id: id! } } })),
-    enabled: !!id,
-  });
+export function useText(id: MaybeId) {
+  return api.useQuery("get", "/v2/texts/{text_id}", { params: { path: { text_id: id! } } }, { enabled: !!id });
 }
 
-export function useTextEditions(textId: string | null | undefined) {
-  return useQuery({
-    queryKey: ["editions", "of-text", textId],
-    queryFn: () => unwrap(library.GET("/v2/texts/{text_id}/editions", { params: { path: { text_id: textId! } } })),
-    enabled: !!textId,
-  });
-}
+const MAX_TEXTS = 100;
 
-export function useEditionContent(id: string | null | undefined) {
+/** Several texts by their ID. Those that don't exist are left out. */
+export function useTexts(ids: string[]) {
   return useQuery({
-    queryKey: ["editions", "content", id],
-    queryFn: () =>
-      unwrap(library.GET("/v2/editions/{edition_id}/content", { params: { path: { edition_id: id! } } })),
-    enabled: !!id,
-    staleTime: 0,
-  });
-}
-
-/** The edition's segmentation, or null when it has none. */
-export function useSegmentation(editionId: string | null | undefined) {
-  return useQuery({
-    queryKey: ["segmentation", editionId],
+    queryKey: ["texts", ids],
     queryFn: async () => {
-      try {
-        return await unwrap(
-          library.GET("/v2/editions/{edition_id}/segmentation", { params: { path: { edition_id: editionId! } } }),
-        );
-      } catch (err) {
-        if (err instanceof ApiError && err.status === 404) return null;
-        throw err;
+      const requests = [];
+      for (let i = 0; i < ids.length; i += MAX_TEXTS) {
+        const query = { id: ids.slice(i, i + MAX_TEXTS), limit: MAX_TEXTS };
+        requests.push(unwrap(library.GET("/v2/texts", { params: { query } })));
       }
+      const pages = await Promise.all(requests);
+      return new Map(pages.flatMap((page) => page.items).map((text) => [text.id, text]));
     },
-    enabled: !!editionId,
+    enabled: ids.length > 0,
   });
 }
 
-export function useCategory(id: string | null | undefined) {
-  return useQuery({
-    queryKey: ["categories", "one", id],
-    queryFn: () => unwrap(library.GET("/v2/categories/{category_id}", { params: { path: { category_id: id! } } })),
-    enabled: !!id,
-    staleTime: 5 * 60_000,
-  });
+export function useTextEditions(textId: MaybeId) {
+  const init = { params: { path: { text_id: textId! } } };
+  return api.useQuery("get", "/v2/texts/{text_id}/editions", init, { enabled: !!textId });
 }
 
-export function useAudio(id: string | null | undefined) {
-  return useQuery({
-    queryKey: ["audios", id],
-    queryFn: () => unwrap(library.GET("/v2/audios/{audio_id}", { params: { path: { audio_id: id! } } })),
-    enabled: !!id,
-  });
+export function useEdition(id: MaybeId) {
+  return api.useQuery("get", "/v2/editions/{edition_id}", { params: { path: { edition_id: id! } } }, { enabled: !!id });
 }
 
-export function useRecording(id: string | null | undefined) {
-  return useQuery({
-    queryKey: ["recordings", id],
-    queryFn: () =>
-      unwrap(library.GET("/v2/recordings/{recording_id}", { params: { path: { recording_id: id! } } })),
-    enabled: !!id,
-  });
+export function useEditionContent(id: string) {
+  return api.useQuery(
+    "get",
+    "/v2/editions/{edition_id}/content",
+    { params: { path: { edition_id: id } } },
+    { staleTime: 0 },
+  );
+}
+
+/** The edition's segmentations, with the default one first. */
+export function useSegmentations(editionId: MaybeId) {
+  const init = { params: { path: { edition_id: editionId! } } };
+  return api.useQuery("get", "/v2/editions/{edition_id}/segmentations", init, { enabled: !!editionId });
+}
+
+export function useAudio(id: MaybeId) {
+  return api.useQuery("get", "/v2/audios/{audio_id}", { params: { path: { audio_id: id! } } }, { enabled: !!id });
 }

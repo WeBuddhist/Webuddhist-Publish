@@ -1,18 +1,14 @@
 "use client";
 
 import { useParams } from "next/navigation";
-import { useQuery } from "@tanstack/react-query";
-import { unwrap } from "@/lib/api";
-import { library } from "@/lib/library/client";
+import { api } from "@/lib/library/client";
 import { RecordingsTable } from "@/components/recordings-table";
 import { Card, Empty, ErrorBox, Loading } from "@/components/ui";
 
 export default function EditionRecordingsPage() {
   const { id } = useParams<{ id: string }>();
-  const recordings = useQuery({
-    queryKey: ["recordings", "by-edition", id],
-    queryFn: () =>
-      unwrap(library.GET("/v2/editions/{edition_id}/recordings", { params: { path: { edition_id: id } } })),
+  const recordings = api.useQuery("get", "/v2/editions/{edition_id}/recordings", {
+    params: { path: { edition_id: id } },
   });
 
   return (

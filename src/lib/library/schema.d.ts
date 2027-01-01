@@ -15,7 +15,7 @@ export interface paths {
          * Health Check
          * @description Health check endpoint; also tells which release this environment runs.
          */
-        get: operations["health_check____health_get"];
+        get: operations["health_check"];
         put?: never;
         post?: never;
         delete?: never;
@@ -32,16 +32,22 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List all texts
-         * @description Retrieve a paginated list of texts (texts) with optional filters.
+         * Get Texts
+         * @description List texts. A text has to match all filters.
          */
-        get: operations["get_all_texts_v2_texts_get"];
+        get: operations["get_texts"];
         put?: never;
         /**
-         * Create a text
-         * @description Create a new text (text) with the provided data.
+         * Create Text
+         * @description Add a text.
+         *
+         *     - A translation (`translation_of`) belongs to the same work as its original, so it has the same categories and tags.
+         *     - A commentary (`commentary_of`) or a part of a text (`part_of`) has its own.
+         *     - A text can only be one of these three.
+         *
+         *     Returns `409` when another text in the same language has the same title.
          */
-        post: operations["create_text_v2_texts_post"];
+        post: operations["create_text"];
         delete?: never;
         options?: never;
         head?: never;
@@ -56,10 +62,43 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List languages of texts
-         * @description Count matching texts per language. Accepts the GET /v2/texts filters except language and title.
+         * Get Text Languages
+         * @description Count the texts in each language, for example to offer a choice of languages.
+         *
+         *     Takes the filters of `GET /v2/texts`, except `language` and `title`. Languages without a text are left out.
          */
-        get: operations["get_text_languages_v2_texts_languages_get"];
+        get: operations["get_text_languages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/texts/transliteration-languages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Transliteration Languages
+         * @description Count the texts that have a transliteration for the readers of each language, to offer a choice of languages.
+         *
+         *     There is no standard way to spell the sounds, so each language also lists its `styles`, such as those of different
+         *     groups. A text can have transliterations in several styles, so the counts of the styles can add up to more than the
+         *     count of the language.
+         *
+         *     Here `en` means a transliteration for English readers, not a text in English. Takes the filters of
+         *     `GET /v2/texts/languages`. To only count the texts of an event, send an `edition_id` for each. A text counts once
+         *     for a language, even with several transliterations for it.
+         *
+         *     Each variant, such as `zh-Hant`, is an entry of its own, so a `code` is exactly the `phonetics_for` of its
+         *     transliterations. `GET /v2/editions` finds those with the chosen `phonetics_for` and `style`.
+         */
+        get: operations["get_transliteration_languages"];
         put?: never;
         post?: never;
         delete?: never;
@@ -76,24 +115,26 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get a text
-         * @description Retrieve a single text (text) by its ID.
+         * Get Text
+         * @description Read one text.
          */
-        get: operations["get_text_v2_texts__text_id__get"];
+        get: operations["get_text"];
         put?: never;
         post?: never;
         /**
-         * Delete text
-         * @description Delete a text if it has no editions, audios or incoming text relationships.
+         * Delete Text
+         * @description Delete a text that has no editions, audios, translations, commentaries or parts.
          */
-        delete: operations["delete_text_v2_texts__text_id__delete"];
+        delete: operations["delete_text"];
         options?: never;
         head?: never;
         /**
-         * Update a text
-         * @description Partially update a text with the provided data.
+         * Update Text
+         * @description Change a text. Only the fields and languages in the request change, and `null` removes one.
+         *
+         *     What it translates, comments on or is a part of can't change.
          */
-        patch: operations["update_text_v2_texts__text_id__patch"];
+        patch: operations["update_text"];
         trace?: never;
     };
     "/v2/texts/{text_id}/editions": {
@@ -104,16 +145,61 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List editions for a text
-         * @description Retrieve all editions (editions) for a given text.
+         * Get Editions
+         * @description List the editions of a text.
          */
-        get: operations["get_editions_v2_texts__text_id__editions_get"];
+        get: operations["get_editions"];
         put?: never;
         /**
-         * Create an edition
-         * @description Create a new edition (edition) for a text.
+         * Create Edition
+         * @description Add an edition, with its text and first annotations.
+         *
+         *     What it needs depends on its `type`, as the examples show.
+         *
+         *     An **excerpt** is made of parts of another edition, so that a chapter, or a selection of passages, can be a text of
+         *     its own without copying the words. First create the text, with `part_of` if it is a part of the other text.
+         *
+         *     - The source has to be an edition of another text. If the text has `part_of`, it has to be an edition of that text.
+         *       It can't be a transliteration.
+         *     - The text and all annotations come from the source, so its later changes also show up in the excerpt. Positions
+         *       start at 0 and count in the text of the excerpt.
+         *     - It has at most one segmentation, which shows the default one of the source. Its segments have the same IDs as in
+         *       the source, and are cut where a part ends.
+         *     - Durchen notes only show up when they lie completely inside one part. The pagination doesn't show up.
+         *     - It can only be read. Changing its text or annotations returns `409`, so change the source instead. Recordings can
+         *       follow it.
+         *     - When the source is itself an excerpt, `excerpt_of` refers to the edition that has the text.
+         *
+         *     A **transliteration** is the critical edition of the same text in another script, such as phonetics for English
+         *     readers.
+         *
+         *     - Every segment needs the `reference` of the segment that it renders, which is also how to match the two editions.
+         *       A segment of the source can be left out.
+         *     - A new `reference` in the source also changes in its transliterations. One that a transliteration uses can't be
+         *       removed.
+         *     - A text can have several, even for the same readers. Their `style` tells them apart.
          */
-        post: operations["create_edition_v2_texts__text_id__editions_post"];
+        post: operations["create_edition"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/texts/{text_id}/related": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Related Texts
+         * @description List the other texts of the same work, its commentaries, and the root texts that it comments on.
+         */
+        get: operations["get_related_texts"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -128,16 +214,18 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List audios for a text
-         * @description Retrieve every audio (performance) that recites a text.
+         * Get Audios
+         * @description List the audios of a text.
          */
-        get: operations["get_audios_v2_texts__text_id__audios_get"];
+        get: operations["get_audios"];
         put?: never;
         /**
-         * Create an audio
-         * @description Create an audio (one performance) that recites a text. It belongs to the text's Work. Upload its recordings with POST /v2/audios/{audio_id}/recordings.
+         * Create Audio
+         * @description Add an audio, which is one narrated, chanted or sung performance of a text.
+         *
+         *     Then upload its files with `POST /v2/audios/{audio_id}/recordings`.
          */
-        post: operations["create_audio_v2_texts__text_id__audios_post"];
+        post: operations["create_audio"];
         delete?: never;
         options?: never;
         head?: never;
@@ -152,17 +240,70 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
+        /**
+         * Tag Text
+         * @description Add a tag to a text and to all other texts of the same work, such as its translations.
+         *
+         *     Adding it again changes nothing.
+         */
+        put: operations["tag_text"];
+        post?: never;
+        /**
+         * Untag Text
+         * @description Remove a tag from a text and from all other texts of the same work, such as its translations.
+         */
+        delete: operations["untag_text"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/texts/{text_id}/categories/{category_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Categorize Text
+         * @description Put a text in a category, together with all other texts of the same work, such as its translations.
+         *
+         *     The category replaces the one that they have below the same top-level category.
+         */
+        put: operations["categorize_text"];
+        post?: never;
+        /**
+         * Uncategorize Text
+         * @description Take a text out of a category, together with all other texts of the same work, such as its translations.
+         *
+         *     The last category of a text can't be removed.
+         */
+        delete: operations["uncategorize_text"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/editions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Editions By Text
+         * @description List the editions of several texts. The editions of the same text follow each other.
+         *
+         *     To show transliterations for several texts, such as the chants of an event, send the chosen `phonetics_for` and
+         *     `style`. `GET /v2/texts/transliteration-languages` lists the languages and styles to choose from.
+         */
+        get: operations["get_editions_by_text"];
         put?: never;
-        /**
-         * Add tag to text
-         * @description Add a tag to a text.
-         */
-        post: operations["tag_text_v2_texts__text_id__tags__tag_id__post"];
-        /**
-         * Remove tag from text
-         * @description Remove a tag from a text.
-         */
-        delete: operations["untag_text_v2_texts__text_id__tags__tag_id__delete"];
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -176,20 +317,28 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get edition metadata
-         * @description Retrieve metadata for a specific edition.
+         * Get Edition
+         * @description Read one edition, without its text and annotations.
          */
-        get: operations["get_metadata_v2_editions__edition_id__get"];
+        get: operations["get_edition"];
         put?: never;
         post?: never;
         /**
-         * Delete edition
-         * @description Delete edition metadata and associated database annotations. Recordings that follow the edition stay; the request is rejected while any of them has cues.
+         * Delete Edition
+         * @description Delete an edition with its annotations and alignments.
+         *
+         *     Returns `409` while a recording, an excerpt edition or a transliteration uses it. Delete those first.
          */
-        delete: operations["delete_edition_v2_editions__edition_id__delete"];
+        delete: operations["delete_edition"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Update Edition
+         * @description Change what describes an edition. Only the fields and languages in the request change, and `null` removes one.
+         *
+         *     Its `type`, `excerpt_of` and `transliteration_of` can't change.
+         */
+        patch: operations["update_edition"];
         trace?: never;
     };
     "/v2/editions/{edition_id}/content": {
@@ -200,20 +349,37 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get edition content
-         * @description Retrieve the base text content of an edition.
+         * Get Content
+         * @description Read the text of an edition, or a part of it.
          */
-        get: operations["get_content_v2_editions__edition_id__content_get"];
+        get: operations["get_content"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
         /**
-         * Patch edition content
-         * @description Apply a text operation (INSERT, DELETE, or REPLACE) to the edition's content.
+         * Patch Content
+         * @description Insert, delete or replace a part of the text.
+         *
+         *     To give one segment a new text, `PATCH /v2/segments/{segment_id}` is easier, because it needs no positions. The API
+         *     can't tell whether positions are from an older version of the text, so read the text again before you edit it.
+         *
+         *     All annotations and cues move with the text, also in excerpt editions:
+         *
+         *     - One is removed only when all of its text is deleted. When its text is replaced, it covers the new text. When the
+         *       text of several segments, or sections of a table of contents, in a row is replaced at once, only the first one is
+         *       kept.
+         *     - A replacement that starts before an annotation and ends inside it doesn't belong to the annotation, which keeps
+         *       the rest of its text.
+         *     - Text inserted right before or after an annotation doesn't belong to it. Only segments, pages and the sections of a
+         *       table of contents grow: the one before the new text gets it.
+         *     - Send only the part that really changed, so that the annotations around it stay exact.
+         *
+         *     Returns `422` when the edition or a page would be left empty, and `409` when a whole part of an excerpt edition
+         *     would be deleted.
          */
-        patch: operations["patch_content_v2_editions__edition_id__content_patch"];
+        patch: operations["patch_content"];
         trace?: never;
     };
     "/v2/editions/{edition_id}/content/url": {
@@ -224,10 +390,12 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get edition content URL
-         * @description Generate a short-lived presigned URL for downloading the full base text directly from storage.
+         * Get Content Url
+         * @description Get a link to download the whole text from storage, as plain text in UTF-8.
+         *
+         *     The link keeps returning the same text after an edit. An excerpt edition has no such file and returns `409`.
          */
-        get: operations["get_content_url_v2_editions__edition_id__content_url_get"];
+        get: operations["get_content_url"];
         put?: never;
         post?: never;
         delete?: never;
@@ -236,7 +404,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v2/editions/{edition_id}/segmentation": {
+    "/v2/editions/{edition_id}/segmentations": {
         parameters: {
             query?: never;
             header?: never;
@@ -244,47 +412,26 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get edition segmentation
-         * @description Retrieve the edition's segmentation.
+         * Get Segmentations
+         * @description List the segmentations of an edition, with the default one first.
          */
-        get: operations["get_segmentation_annotation_v2_editions__edition_id__segmentation_get"];
+        get: operations["get_segmentations"];
         put?: never;
         /**
-         * Add edition segmentation
-         * @description Add the edition's segmentation.
+         * Post Segmentation
+         * @description Add a segmentation, for example the lines of one set of subtitles.
+         *
+         *     An edition can have several, each with its own segments and alignments. Search, excerpt editions and
+         *     transliterations use the default one. Returns `409` when `is_default` is `true` and there is a default one.
          */
-        post: operations["post_segmentation_annotation_v2_editions__edition_id__segmentation_post"];
-        /**
-         * Delete edition segmentation
-         * @description Delete the edition's segmentation.
-         */
-        delete: operations["delete_segmentation_annotation_v2_editions__edition_id__segmentation_delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v2/editions/{edition_id}/segmentation/segments": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get edition segmentation segments
-         * @description Retrieve paginated segments for the edition's segmentation.
-         */
-        get: operations["get_segmentation_segments_v2_editions__edition_id__segmentation_segments_get"];
-        put?: never;
-        post?: never;
+        post: operations["post_segmentation"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/v2/editions/{edition_id}/alignments": {
+    "/v2/editions/{edition_id}/segments": {
         parameters: {
             query?: never;
             header?: never;
@@ -292,10 +439,12 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get edition alignments
-         * @description Retrieve directional alignment contexts that include this edition.
+         * Get Edition Segments
+         * @description List the segments of the default segmentation.
+         *
+         *     Returns `404` when the edition has none.
          */
-        get: operations["get_alignment_annotations_v2_editions__edition_id__alignments_get"];
+        get: operations["get_edition_segments"];
         put?: never;
         post?: never;
         delete?: never;
@@ -312,16 +461,16 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get pagination annotations
-         * @description Retrieve pagination annotation for an edition.
+         * Get Pagination Annotation
+         * @description Read the pagination of an edition. Returns `404` when it has none.
          */
-        get: operations["get_pagination_annotation_v2_editions__edition_id__pagination_get"];
+        get: operations["get_pagination_annotation"];
         put?: never;
         /**
-         * Add pagination annotation
-         * @description Add a pagination annotation to an edition.
+         * Post Pagination Annotation
+         * @description Add the pagination of an edition, which says what text is on which page. There can be only one.
          */
-        post: operations["post_pagination_annotation_v2_editions__edition_id__pagination_post"];
+        post: operations["post_pagination_annotation"];
         delete?: never;
         options?: never;
         head?: never;
@@ -336,16 +485,16 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get table of contents annotations
-         * @description Retrieve all table of contents annotations for an edition.
+         * Get Table Of Contents Annotations
+         * @description List the tables of contents of an edition.
          */
-        get: operations["get_table_of_contents_annotations_v2_editions__edition_id__table_of_contents_get"];
+        get: operations["get_table_of_contents_annotations"];
         put?: never;
         /**
-         * Add table of contents annotation
-         * @description Add a table of contents annotation to an edition.
+         * Post Table Of Contents Annotation
+         * @description Add a table of contents. An edition can have several.
          */
-        post: operations["post_table_of_contents_annotation_v2_editions__edition_id__table_of_contents_post"];
+        post: operations["post_table_of_contents_annotation"];
         delete?: never;
         options?: never;
         head?: never;
@@ -360,16 +509,18 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get bibliographic metadata annotations
-         * @description Retrieve all bibliographic metadata annotations for an edition.
+         * Get Bibliographic Annotations
+         * @description List the bibliographic annotations of an edition.
          */
-        get: operations["get_bibliographic_annotations_v2_editions__edition_id__bibliographic_get"];
+        get: operations["get_bibliographic_annotations"];
         put?: never;
         /**
-         * Add bibliographic metadata annotation
-         * @description Add bibliographic metadata annotation to an edition.
+         * Post Bibliographic Annotations
+         * @description Mark where an edition has its title, colophon, incipit and so on.
+         *
+         *     Either all are added or none. The IDs are in the order of the request.
          */
-        post: operations["post_bibliographic_annotation_v2_editions__edition_id__bibliographic_post"];
+        post: operations["post_bibliographic_annotations"];
         delete?: never;
         options?: never;
         head?: never;
@@ -384,16 +535,18 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get durchen annotations
-         * @description Retrieve all durchen annotations for an edition.
+         * Get Durchen Annotations
+         * @description List the durchen notes of an edition.
          */
-        get: operations["get_durchen_annotations_v2_editions__edition_id__durchens_get"];
+        get: operations["get_durchen_annotations"];
         put?: never;
         /**
-         * Add durchen annotations
-         * @description Atomically add one or more durchen annotations to an edition.
+         * Post Durchen Annotations
+         * @description Add durchen notes, which say how a part of the text reads in other sources.
+         *
+         *     Either all are added or none. The IDs are in the order of the request.
          */
-        post: operations["post_durchen_annotations_v2_editions__edition_id__durchens_post"];
+        post: operations["post_durchen_annotations"];
         delete?: never;
         options?: never;
         head?: never;
@@ -408,21 +561,23 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get footnote annotations
-         * @description Retrieve all footnotes (citations, author's notes, etc.) for an edition, ordered by position.
+         * Get Footnote Annotations
+         * @description List the footnotes of an edition, ordered by position.
          */
-        get: operations["get_footnote_annotations_v2_editions__edition_id__footnotes_get"];
+        get: operations["get_footnote_annotations"];
         put?: never;
         /**
-         * Add footnote annotations
-         * @description Atomically add one or more footnotes to an edition. `position` is a gap index from 0 (before the first character) to the content length (after the last character); the marker sits before the character at `position`. Adding footnotes does not change the content.
+         * Post Footnote Annotations
+         * @description Add footnotes, such as citations. They don't change the text.
+         *
+         *     Either all are added or none. The IDs are in the order of the request.
          */
-        post: operations["post_footnote_annotations_v2_editions__edition_id__footnotes_post"];
+        post: operations["post_footnote_annotations"];
         /**
-         * Delete all footnote annotations
-         * @description Delete every footnote on an edition in one transaction. Durchen notes are not affected.
+         * Delete Footnote Annotations
+         * @description Delete all footnotes of an edition. Its durchen notes stay.
          */
-        delete: operations["delete_footnote_annotations_v2_editions__edition_id__footnotes_delete"];
+        delete: operations["delete_footnote_annotations"];
         options?: never;
         head?: never;
         patch?: never;
@@ -436,16 +591,18 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get yigchung annotations
-         * @description Retrieve all yigchung mark annotations for an edition.
+         * Get Yigchung Annotations
+         * @description List the yigchung marks of an edition.
          */
-        get: operations["get_yigchung_annotations_v2_editions__edition_id__yigchungs_get"];
+        get: operations["get_yigchung_annotations"];
         put?: never;
         /**
-         * Add yigchung annotations
-         * @description Atomically add one or more span-only yigchung mark annotations to an edition.
+         * Post Yigchung Annotations
+         * @description Mark where an edition has text in small letters (yigchung), such as an instruction.
+         *
+         *     Either all are added or none. The IDs are in the order of the request.
          */
-        post: operations["post_yigchung_annotations_v2_editions__edition_id__yigchungs_post"];
+        post: operations["post_yigchung_annotations"];
         delete?: never;
         options?: never;
         head?: never;
@@ -460,30 +617,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get edition recordings
-         * @description Retrieve the recordings that follow an edition, for follow-along playback.
+         * Get Edition Recordings
+         * @description List the recordings that follow an edition, for example to highlight the text during playback.
          */
-        get: operations["get_recordings_v2_editions__edition_id__recordings_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v2/editions/{edition_id}/related": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get related editions
-         * @description Find editions related to a given edition.
-         */
-        get: operations["get_related_editions_v2_editions__edition_id__related_get"];
+        get: operations["get_edition_recordings"];
         put?: never;
         post?: never;
         delete?: never;
@@ -500,24 +637,24 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get a person
-         * @description Retrieve a person by their ID.
+         * Get Person
+         * @description Read one person.
          */
-        get: operations["get_person_v2_persons__person_id__get"];
+        get: operations["get_person"];
         put?: never;
         post?: never;
         /**
-         * Delete person
-         * @description Delete a person if they are not referenced by contributions.
+         * Delete Person
+         * @description Delete a person who hasn't contributed to any text or audio.
          */
-        delete: operations["delete_person_v2_persons__person_id__delete"];
+        delete: operations["delete_person"];
         options?: never;
         head?: never;
         /**
-         * Update a person
-         * @description Partially update a person.
+         * Update Person
+         * @description Change a person. Only the fields and languages in the request change, and `null` removes one.
          */
-        patch: operations["update_person_v2_persons__person_id__patch"];
+        patch: operations["update_person"];
         trace?: never;
     };
     "/v2/persons": {
@@ -528,16 +665,16 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List all persons
-         * @description Retrieve a paginated list of persons.
+         * Get Persons
+         * @description List persons. A person has to match all filters.
          */
-        get: operations["get_all_persons_v2_persons_get"];
+        get: operations["get_persons"];
         put?: never;
         /**
-         * Create a person
-         * @description Create a new person.
+         * Create Person
+         * @description Add a person, such as an author or a translator.
          */
-        post: operations["create_person_v2_persons_post"];
+        post: operations["create_person"];
         delete?: never;
         options?: never;
         head?: never;
@@ -552,16 +689,18 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List categories
-         * @description Retrieve categories for an application.
+         * Get Categories
+         * @description List the top-level categories of an application, or those right below `parent_id`.
          */
-        get: operations["get_categories_v2_categories_get"];
+        get: operations["get_categories"];
         put?: never;
         /**
-         * Create category
-         * @description Create a new category for an application.
+         * Create Category
+         * @description Add a category.
+         *
+         *     Returns `409` when another category in the same place has the same title in the same language.
          */
-        post: operations["create_category_v2_categories_post"];
+        post: operations["create_category"];
         delete?: never;
         options?: never;
         head?: never;
@@ -576,24 +715,28 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get category by ID
-         * @description Retrieve a single category by its ID for an application.
+         * Get Category
+         * @description Read one category.
          */
-        get: operations["get_category_by_id_v2_categories__category_id__get"];
+        get: operations["get_category"];
         put?: never;
         post?: never;
         /**
-         * Delete category
-         * @description Delete a category and its child categories for an application.
+         * Delete Category
+         * @description Delete a category and all categories below it.
+         *
+         *     Returns `409` while one of them has texts.
          */
-        delete: operations["delete_category_v2_categories__category_id__delete"];
+        delete: operations["delete_category"];
         options?: never;
         head?: never;
         /**
-         * Update category localizations
-         * @description Add or replace title and description localizations of a category. Languages sent are added or replaced; languages not sent are kept.
+         * Update Category
+         * @description Change the title or description of a category.
+         *
+         *     Only the languages in the request change, and `null` removes one.
          */
-        patch: operations["update_category_v2_categories__category_id__patch"];
+        patch: operations["update_category"];
         trace?: never;
     };
     "/v2/tags": {
@@ -604,16 +747,18 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List tags
-         * @description Retrieve all tags for an application.
+         * Get Tags
+         * @description List the tags of an application.
          */
-        get: operations["get_tags_v2_tags_get"];
+        get: operations["get_tags"];
         put?: never;
         /**
-         * Create tag
-         * @description Create a new tag for an application.
+         * Create Tag
+         * @description Add a tag.
+         *
+         *     Returns `409` when another tag of the application has the same title in the same language.
          */
-        post: operations["create_tag_v2_tags_post"];
+        post: operations["create_tag"];
         delete?: never;
         options?: never;
         head?: never;
@@ -627,17 +772,25 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Get Tag
+         * @description Read one tag.
+         */
+        get: operations["get_tag"];
         put?: never;
         post?: never;
         /**
-         * Delete tag
-         * @description Delete a tag from an application.
+         * Delete Tag
+         * @description Delete a tag, and remove it from all texts and segments.
          */
-        delete: operations["delete_tag_v2_tags__tag_id__delete"];
+        delete: operations["delete_tag"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Update Tag
+         * @description Change the title or description of a tag. Only the languages in the request change, and `null` removes one.
+         */
+        patch: operations["update_tag"];
         trace?: never;
     };
     "/v2/languages": {
@@ -648,16 +801,18 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List languages
-         * @description Retrieve all available languages.
+         * Get Languages
+         * @description List all languages, each with its variants.
          */
-        get: operations["get_all_languages_v2_languages_get"];
+        get: operations["get_languages"];
         put?: never;
         /**
-         * Create language
-         * @description Create a new language.
+         * Create Language
+         * @description Add a language, or a variant of a language that is already there.
+         *
+         *     Texts, titles and names can only use the languages and variants in this list.
          */
-        post: operations["create_language_v2_languages_post"];
+        post: operations["create_language"];
         delete?: never;
         options?: never;
         head?: never;
@@ -671,20 +826,28 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Get Language
+         * @description Read one language or variant.
+         */
+        get: operations["get_language"];
         put?: never;
         post?: never;
         /**
-         * Delete language
-         * @description Delete an unused language.
+         * Delete Language
+         * @description Delete a language or variant that nothing uses. The variants of a language have to be deleted first.
          */
-        delete: operations["delete_language_v2_languages__code__delete"];
+        delete: operations["delete_language"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Update Language
+         * @description Change the name of a language or variant. Its code can't change.
+         */
+        patch: operations["update_language"];
         trace?: never;
     };
-    "/v2/editions/{source_edition_id}/alignments/{target_edition_id}": {
+    "/v2/segmentations/{segmentation_id}/alignments": {
         parameters: {
             query?: never;
             header?: never;
@@ -692,24 +855,105 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get edition-pair alignments
-         * @description Retrieve paginated direct segment alignment relationships between two editions.
+         * Get Segmentation Alignments
+         * @description List the segmentations that this one is aligned with, as the source or as the target.
          */
-        get: operations["get_edition_pair_alignments_v2_editions__source_edition_id__alignments__target_edition_id__get"];
-        /**
-         * Replace edition-pair alignments
-         * @description Replace direct segment alignment relationships between two editions.
-         */
-        put: operations["replace_edition_pair_alignments_v2_editions__source_edition_id__alignments__target_edition_id__put"];
+        get: operations["get_segmentation_alignments"];
+        put?: never;
         post?: never;
-        /**
-         * Delete edition-pair alignments
-         * @description Delete direct segment alignment relationships between two editions.
-         */
-        delete: operations["delete_edition_pair_alignments_v2_editions__source_edition_id__alignments__target_edition_id__delete"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/v2/segmentations/{source_segmentation_id}/alignments/{target_segmentation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Segmentation Pair Alignments
+         * @description List the aligned segments of two segmentations.
+         */
+        get: operations["get_segmentation_pair_alignments"];
+        /**
+         * Replace Segmentation Pair Alignments
+         * @description Replace all alignments from one segmentation to another one of a different edition.
+         *
+         *     If a `reference` doesn't exist, nothing changes.
+         */
+        put: operations["replace_segmentation_pair_alignments"];
+        post?: never;
+        /**
+         * Delete Segmentation Pair Alignments
+         * @description Delete all alignments from one segmentation to another. The segments stay.
+         */
+        delete: operations["delete_segmentation_pair_alignments"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/segmentations/{segmentation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Segmentation
+         * @description Read one segmentation, without its segments.
+         */
+        get: operations["get_segmentation"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Segmentation
+         * @description Delete a segmentation with its segments and their alignments. The text stays.
+         */
+        delete: operations["delete_segmentation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/segmentations/{segmentation_id}/segments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Segments
+         * @description List the segments of a segmentation, in the order of the text.
+         */
+        get: operations["get_segments"];
+        put?: never;
+        /**
+         * Post Segment
+         * @description Add a segment, with new text or with text that is already in the edition.
+         *
+         *     - **New text:** send `text_lines`, and the segment that it goes after or before. The other segments keep their text.
+         *       In the other segmentations and the pagination, the new text belongs to the segment or page before it.
+         *     - **Text of the edition:** send `lines` with the first or last characters of a segment, to split it. The rest keeps
+         *       its ID, reference, alignments and tags. Text right before the first or after the last segment works too.
+         */
+        post: operations["post_segment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Segments
+         * @description Change the `type` or `reference` of several segments.
+         *
+         *     Either all changes are saved or none. They apply at once, so segments can swap their references.
+         */
+        patch: operations["update_segments"];
         trace?: never;
     };
     "/v2/paginations/{pagination_id}": {
@@ -720,17 +964,17 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get pagination
-         * @description Retrieve a pagination annotation by ID.
+         * Get Pagination
+         * @description Read one pagination.
          */
-        get: operations["get_pagination_v2_paginations__pagination_id__get"];
+        get: operations["get_pagination"];
         put?: never;
         post?: never;
         /**
-         * Delete pagination
-         * @description Delete a pagination annotation.
+         * Delete Pagination
+         * @description Delete a pagination. The text stays.
          */
-        delete: operations["delete_pagination_v2_paginations__pagination_id__delete"];
+        delete: operations["delete_pagination"];
         options?: never;
         head?: never;
         patch?: never;
@@ -744,17 +988,17 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get table of contents
-         * @description Retrieve a table of contents annotation by ID.
+         * Get Table Of Contents
+         * @description Read one table of contents.
          */
-        get: operations["get_table_of_contents_v2_table_of_contents__toc_id__get"];
+        get: operations["get_table_of_contents"];
         put?: never;
         post?: never;
         /**
-         * Delete table of contents
-         * @description Delete a table of contents annotation.
+         * Delete Table Of Contents
+         * @description Delete a table of contents with all its sections.
          */
-        delete: operations["delete_table_of_contents_v2_table_of_contents__toc_id__delete"];
+        delete: operations["delete_table_of_contents"];
         options?: never;
         head?: never;
         patch?: never;
@@ -768,17 +1012,17 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get bibliographic metadata annotation
-         * @description Retrieve a bibliographic metadata annotation by ID.
+         * Get Bibliographic
+         * @description Read one bibliographic annotation.
          */
-        get: operations["get_bibliographic_v2_bibliographic__bibliographic_id__get"];
+        get: operations["get_bibliographic"];
         put?: never;
         post?: never;
         /**
-         * Delete bibliographic metadata
-         * @description Delete a bibliographic metadata annotation.
+         * Delete Bibliographic
+         * @description Delete one bibliographic annotation.
          */
-        delete: operations["delete_bibliographic_v2_bibliographic__bibliographic_id__delete"];
+        delete: operations["delete_bibliographic"];
         options?: never;
         head?: never;
         patch?: never;
@@ -792,17 +1036,17 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get durchen annotation
-         * @description Retrieve a durchen annotation by ID.
+         * Get Durchen
+         * @description Read one durchen note.
          */
-        get: operations["get_durchen_v2_durchens__durchen_id__get"];
+        get: operations["get_durchen"];
         put?: never;
         post?: never;
         /**
-         * Delete durchen note
-         * @description Delete a durchen note annotation.
+         * Delete Durchen
+         * @description Delete one durchen note.
          */
-        delete: operations["delete_durchen_v2_durchens__durchen_id__delete"];
+        delete: operations["delete_durchen"];
         options?: never;
         head?: never;
         patch?: never;
@@ -816,17 +1060,17 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get footnote annotation
-         * @description Retrieve a footnote annotation by ID.
+         * Get Footnote
+         * @description Read one footnote.
          */
-        get: operations["get_footnote_v2_footnotes__footnote_id__get"];
+        get: operations["get_footnote"];
         put?: never;
         post?: never;
         /**
-         * Delete footnote annotation
-         * @description Delete a footnote annotation.
+         * Delete Footnote
+         * @description Delete one footnote.
          */
-        delete: operations["delete_footnote_v2_footnotes__footnote_id__delete"];
+        delete: operations["delete_footnote"];
         options?: never;
         head?: never;
         patch?: never;
@@ -840,17 +1084,17 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get yigchung annotation
-         * @description Retrieve a yigchung mark annotation by ID.
+         * Get Yigchung
+         * @description Read one yigchung mark.
          */
-        get: operations["get_yigchung_v2_yigchungs__yigchung_id__get"];
+        get: operations["get_yigchung"];
         put?: never;
         post?: never;
         /**
-         * Delete yigchung annotation
-         * @description Delete a yigchung mark annotation.
+         * Delete Yigchung
+         * @description Delete one yigchung mark.
          */
-        delete: operations["delete_yigchung_v2_yigchungs__yigchung_id__delete"];
+        delete: operations["delete_yigchung"];
         options?: never;
         head?: never;
         patch?: never;
@@ -863,13 +1107,21 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Get Applications
+         * @description List all applications, in order of their ID.
+         *
+         *     Needs an admin key.
+         */
+        get: operations["get_applications"];
         put?: never;
         /**
-         * Create application
-         * @description Create a new application.
+         * Create Application
+         * @description Add an application, which has its own categories and tags.
+         *
+         *     Needs an admin key.
          */
-        post: operations["create_application_v2_applications_post"];
+        post: operations["create_application"];
         delete?: never;
         options?: never;
         head?: never;
@@ -887,10 +1139,12 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * Delete application
-         * @description Delete an unused application.
+         * Delete Application
+         * @description Delete an application that has no categories, tags or API keys.
+         *
+         *     Needs an admin key.
          */
-        delete: operations["delete_application_v2_applications__application_id__delete"];
+        delete: operations["delete_application"];
         options?: never;
         head?: never;
         patch?: never;
@@ -904,10 +1158,60 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Search edition content
-         * @description Search base text content and return text, edition, and segment locations.
+         * Search Content
+         * @description Find a passage in the texts of all editions.
+         *
+         *     - `exact` finds exactly these characters, including case and punctuation, and also inside words.
+         *     - `similar` finds passages with almost the same words.
+         *
+         *     It searches the editions with a default segmentation, except excerpts and transliterations. New text can be missing
+         *     for a moment, and a search that matches very often may not return everything.
          */
-        get: operations["search_content_v2_content_search_get"];
+        get: operations["search_content"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search Texts
+         * @description Find texts by title, author or content.
+         *
+         *     Each text is listed once. The best 1,000 matches by title or by the name of a contributor come first, and then the
+         *     other texts that have a similar passage. Titles and names can have another spelling, such as `zhi ba lha` for
+         *     `ཞི་བ་ལྷ་`.
+         */
+        get: operations["search_texts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/segments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Segments By Id
+         * @description Read several segments, in the order of their IDs in the request. IDs that don't exist are left out.
+         */
+        get: operations["get_segments_by_id"];
         put?: never;
         post?: never;
         delete?: never;
@@ -924,30 +1228,13 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get related segments
-         * @description Retrieve segments related to a given segment.
+         * Get Related Segments
+         * @description List the segments that are aligned with this one, directly or through other segments.
+         *
+         *     For example, two translations are related through their original. This follows up to five alignments in a row, in
+         *     both directions. The filters choose which segments to return, not which ones to follow.
          */
-        get: operations["get_related_v2_segments__segment_id__related_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v2/segments/{segment_id}/content": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get segment content
-         * @description Retrieve the text content of a segment.
-         */
-        get: operations["get_segment_content_v2_segments__segment_id__content_get"];
+        get: operations["get_related_segments"];
         put?: never;
         post?: never;
         delete?: never;
@@ -964,17 +1251,43 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        put?: never;
         /**
-         * Add tag to segment
-         * @description Add a tag to a segment.
+         * Tag Segment
+         * @description Add a tag to a segment. Adding it again changes nothing.
          */
-        post: operations["tag_segment_v2_segments__segment_id__tags__tag_id__post"];
+        put: operations["tag_segment"];
+        post?: never;
         /**
-         * Remove tag from segment
+         * Untag Segment
          * @description Remove a tag from a segment.
          */
-        delete: operations["untag_segment_v2_segments__segment_id__tags__tag_id__delete"];
+        delete: operations["untag_segment"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/segments/{segment_id}/alignments/{target_segment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Align Segment
+         * @description Align this segment, as the source, with a segment of another edition.
+         *
+         *     Its other alignments stay. Adding the same one again changes nothing.
+         */
+        put: operations["align_segment"];
+        post?: never;
+        /**
+         * Unalign Segment
+         * @description Remove the alignment from this segment, as the source, to another one. Returns `404` if there is none.
+         */
+        delete: operations["unalign_segment"];
         options?: never;
         head?: never;
         patch?: never;
@@ -988,16 +1301,25 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get segment
-         * @description Retrieve a segment with edition, text, segmentation, lines, and tag context.
+         * Get Segment
+         * @description Read one segment.
          */
-        get: operations["get_segment_v2_segments__segment_id__get"];
+        get: operations["get_segment"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Update Segment
+         * @description Change the text, type or reference of a segment. It keeps its ID, alignments and tags.
+         *
+         *     New text changes the edition, but not the text of the segments around it. Annotations and cues move with the text,
+         *     as `PATCH /v2/editions/{edition_id}/content` explains. Send the whole text of the segment. The API finds the words
+         *     that changed, so that the annotations around them stay exact. More than 10 changes, or changes far apart, count as
+         *     one.
+         */
+        patch: operations["update_segment"];
         trace?: never;
     };
     "/v2/audios/{audio_id}": {
@@ -1008,24 +1330,24 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get an audio
-         * @description Retrieve one performance of a text, with its contributors and recordings.
+         * Get Audio
+         * @description Read one audio.
          */
-        get: operations["get_audio_v2_audios__audio_id__get"];
+        get: operations["get_audio"];
         put?: never;
         post?: never;
         /**
-         * Delete audio
+         * Delete Audio
          * @description Delete an audio that has no recordings.
          */
-        delete: operations["delete_audio_v2_audios__audio_id__delete"];
+        delete: operations["delete_audio"];
         options?: never;
         head?: never;
         /**
-         * Update an audio
-         * @description Partially update an audio's metadata. The recited text cannot change.
+         * Update Audio
+         * @description Change an audio. Only the fields and languages in the request change, and `null` removes one.
          */
-        patch: operations["update_audio_v2_audios__audio_id__patch"];
+        patch: operations["update_audio"];
         trace?: never;
     };
     "/v2/audios/{audio_id}/recordings": {
@@ -1036,16 +1358,18 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get audio recordings
-         * @description Retrieve every recording (version) of an audio.
+         * Get Audio Recordings
+         * @description List the recordings of an audio, such as versions with and without music.
          */
-        get: operations["get_recordings_v2_audios__audio_id__recordings_get"];
+        get: operations["get_audio_recordings"];
         put?: never;
         /**
-         * Add audio recording
-         * @description Upload one recording of an audio, with its metadata as a JSON form field.
+         * Post Recording
+         * @description Upload a recording of up to 1 GB as an MP3, WAV, M4A, OGG or FLAC file.
+         *
+         *     The file can't be replaced later. Delete the recording and upload it again instead.
          */
-        post: operations["post_recording_v2_audios__audio_id__recordings_post"];
+        post: operations["post_recording"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1060,24 +1384,26 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get a recording
-         * @description Retrieve metadata for an audio recording.
+         * Get Recording
+         * @description Read one recording, without its file and cues.
          */
-        get: operations["get_recording_v2_recordings__recording_id__get"];
+        get: operations["get_recording"];
         put?: never;
         post?: never;
         /**
-         * Delete recording
-         * @description Delete a recording's metadata. Its audio remains in storage.
+         * Delete Recording
+         * @description Delete a recording with its cues. The file stays in storage.
          */
-        delete: operations["delete_recording_v2_recordings__recording_id__delete"];
+        delete: operations["delete_recording"];
         options?: never;
         head?: never;
         /**
-         * Update a recording
-         * @description Partially update a recording's version name or duration.
+         * Update Recording
+         * @description Change the title or length of a recording.
+         *
+         *     Only the fields and languages in the request change, and `null` removes one.
          */
-        patch: operations["update_recording_v2_recordings__recording_id__patch"];
+        patch: operations["update_recording"];
         trace?: never;
     };
     "/v2/recordings/{recording_id}/audio": {
@@ -1088,10 +1414,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get recording audio
-         * @description Redirect to a short-lived presigned URL for the recording's audio file.
+         * Get Recording Audio
+         * @description Redirect to the audio file. The link works for one hour.
          */
-        get: operations["get_recording_audio_v2_recordings__recording_id__audio_get"];
+        get: operations["get_recording_audio"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1100,7 +1426,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v2/recordings/{recording_id}/audio-url": {
+    "/v2/recordings/{recording_id}/content/url": {
         parameters: {
             query?: never;
             header?: never;
@@ -1108,10 +1434,12 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get a playable link to recording audio
-         * @description Return a short-lived presigned URL for the recording's audio file. Players such as an HTML `<audio>` tag can't send `X-API-Key`, so fetch this link with the key and give the URL to the player.
+         * Get Recording Content Url
+         * @description Get a link to the audio file, for players that can't send `X-API-Key`, such as an HTML `audio` tag.
+         *
+         *     A player can also jump to any place in the file.
          */
-        get: operations["get_recording_audio_url_v2_recordings__recording_id__audio_url_get"];
+        get: operations["get_recording_content_url"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1128,61 +1456,24 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get recording cues
-         * @description Retrieve every cue of a recording, ordered by start time.
+         * Get Recording Cues
+         * @description List the cues of a recording, which say when each part of the text is recited, ordered by time.
          */
-        get: operations["get_recording_cues_v2_recordings__recording_id__cues_get"];
+        get: operations["get_recording_cues"];
         /**
-         * Replace recording cues
+         * Replace Recording Cues
          * @description Replace all cues of a recording.
+         *
+         *     Send them in the order of time, without overlaps. There can be gaps between them, and the same text can be in
+         *     several cues, such as a refrain.
          */
-        put: operations["replace_recording_cues_v2_recordings__recording_id__cues_put"];
+        put: operations["replace_recording_cues"];
         post?: never;
         /**
-         * Delete recording cues
-         * @description Delete all cues of a recording.
+         * Delete Recording Cues
+         * @description Delete all cues of a recording. The recording stays.
          */
-        delete: operations["delete_recording_cues_v2_recordings__recording_id__cues_delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v2/recordings/{recording_id}/edition/{edition_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Follow an edition
-         * @description Link a recording to the edition its cues point into. The edition must be an edition of the text the audio recites. Following a different edition deletes the existing cues.
-         */
-        put: operations["set_recording_edition_v2_recordings__recording_id__edition__edition_id__put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v2/recordings/{recording_id}/edition": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /**
-         * Stop following an edition
-         * @description Remove the recording's link to its edition and delete its cues.
-         */
-        delete: operations["delete_recording_edition_v2_recordings__recording_id__edition_delete"];
+        delete: operations["delete_recording_cues"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1199,95 +1490,175 @@ export interface components {
              * @enum {string}
              */
             type: "ai";
-            id: components["schemas"]["NonEmptyStr-Output"];
+            /**
+             * Id
+             * @description Name of the AI model.
+             */
+            id: string;
             role: components["schemas"]["ContributorRole"];
         };
-        /** AnnotationMetadata */
-        AnnotationMetadata: {
-            name?: components["schemas"]["NonEmptyStr-Output"] | null;
+        /** AIPerformer */
+        AIPerformer: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "ai";
+            /**
+             * Id
+             * @description Name of the AI model.
+             */
+            id: string;
+            /**
+             * Role
+             * @description What the person or AI did.
+             * @enum {string}
+             */
+            role: "narrator" | "singer" | "musician";
+        };
+        /**
+         * AnnotationMetadata-Input
+         * @description Optional information for people.
+         */
+        "AnnotationMetadata-Input": {
+            /**
+             * Name
+             * @description For example `English subtitles`.
+             */
+            name?: string | null;
+        };
+        /**
+         * AnnotationMetadata-Output
+         * @description Optional information for people.
+         */
+        "AnnotationMetadata-Output": {
+            /**
+             * Name
+             * @description For example `English subtitles`.
+             */
+            name: string | null;
         };
         /** ApplicationCreateRequest */
         ApplicationCreateRequest: {
-            name: components["schemas"]["models__base__NonEmptyStr__1"];
+            /**
+             * Name
+             * @description Stored in lowercase, and also used as the ID in URLs and in `X-Application`.
+             */
+            name: string;
         };
         /** ApplicationResponse */
         ApplicationResponse: {
             /** Id */
             id: string;
-            /** Name */
+            /**
+             * Name
+             * @description The same as the ID.
+             */
             name: string;
         };
         /**
          * AudioFormat
+         * @description Follows from the content type of the uploaded file.
          * @enum {string}
          */
         AudioFormat: "mp3" | "wav" | "m4a" | "ogg" | "flac";
-        /**
-         * AudioInput
-         * @description One performance of a text. `language` defaults to the language of the recited text.
-         */
+        /** AudioInput */
         AudioInput: {
             title?: components["schemas"]["LocalizedString"] | null;
-            language?: components["schemas"]["models__base__NonEmptyStr__1"] | null;
-            /** @default public */
+            /** @description The language of the text, unless you change it. */
+            language?: components["schemas"]["LanguageCode"] | null;
+            /** @default unknown */
             license: components["schemas"]["LicenseType"];
-            date?: components["schemas"]["models__base__NonEmptyStr__1"] | null;
-            /** Contributions */
-            contributions: components["schemas"]["ContributionInputItem"][];
+            /**
+             * Date
+             * @description When it was written or performed, in any format.
+             */
+            date?: string | null;
+            /**
+             * Contributions
+             * @description Who performed it.
+             */
+            contributions: components["schemas"]["Performer"][];
         };
         /** AudioOutput */
         AudioOutput: {
-            title?: components["schemas"]["LocalizedString"] | null;
-            language?: components["schemas"]["NonEmptyStr-Output"] | null;
-            /** @default public */
+            title: components["schemas"]["LocalizedString"] | null;
+            /** @description The language of the text, unless you change it. */
+            language: components["schemas"]["LanguageCode"] | null;
+            /** @default unknown */
             license: components["schemas"]["LicenseType"];
-            date?: components["schemas"]["NonEmptyStr-Output"] | null;
-            id: components["schemas"]["NonEmptyStr-Output"];
-            text_id: components["schemas"]["NonEmptyStr-Output"];
-            /** Contributions */
+            /**
+             * Date
+             * @description When it was written or performed, in any format.
+             */
+            date: string | null;
+            /** Id */
+            id: string;
+            /** Text Id */
+            text_id: string;
+            /**
+             * Contributions
+             * @description Who performed it.
+             */
             contributions: components["schemas"]["ContributionOutputItem"][];
-            /** Recordings */
-            recordings: components["schemas"]["NonEmptyStr-Output"][];
+            /**
+             * Recordings
+             * @description IDs of its recordings.
+             */
+            recordings: string[];
         };
         /** AudioPatch */
         AudioPatch: {
-            title?: components["schemas"]["LocalizedString"];
-            language?: components["schemas"]["models__base__NonEmptyStr__1"];
+            title?: components["schemas"]["LocalizedPatch"] | null;
+            language?: components["schemas"]["LanguageCode"];
             license?: components["schemas"]["LicenseType"];
-            date?: components["schemas"]["models__base__NonEmptyStr__1"];
-            /** Contributions */
-            contributions?: components["schemas"]["ContributionInputItem"][];
+            /**
+             * Date
+             * @description When it was written or performed, in any format.
+             */
+            date?: string | null;
+            /**
+             * Contributions
+             * @description Who performed it.
+             */
+            contributions?: components["schemas"]["Performer"][];
         };
         /** BibliographicMetadataInput */
         BibliographicMetadataInput: {
             span: components["schemas"]["Span"];
-            metadata?: components["schemas"]["AnnotationMetadata"] | null;
+            metadata?: components["schemas"]["AnnotationMetadata-Input"] | null;
             type: components["schemas"]["BibliographyType"];
         };
         /** BibliographicMetadataOutput */
         BibliographicMetadataOutput: {
             span: components["schemas"]["Span"];
-            metadata?: components["schemas"]["AnnotationMetadata"] | null;
+            metadata: components["schemas"]["AnnotationMetadata-Output"] | null;
             type: components["schemas"]["BibliographyType"];
-            id: components["schemas"]["NonEmptyStr-Output"];
-            edition_id: components["schemas"]["NonEmptyStr-Output"];
-            text_id: components["schemas"]["NonEmptyStr-Output"];
+            /** Id */
+            id: string;
+            /** Edition Id */
+            edition_id: string;
+            /** Text Id */
+            text_id: string;
         };
         /**
          * BibliographyType
+         * @description What the text in the span is.
          * @enum {string}
          */
         BibliographyType: "colophon" | "incipit" | "alt_incipit" | "alt_title" | "person" | "title" | "author";
-        /** Body_post_recording_v2_audios__audio_id__recordings_post */
-        Body_post_recording_v2_audios__audio_id__recordings_post: {
+        /** Body_post_recording */
+        Body_post_recording: {
             /**
              * Metadata
-             * @description JSON-encoded recording metadata
+             * @description JSON with an `edition_id`, and optionally a `title` and `duration_ms`: `{"edition_id": "EDITION123", "title": {"en": "With music"}, "duration_ms": 60000}`
+             * @example {"edition_id": "EDITION123", "title": {"en": "With music"}, "duration_ms": 60000}
              */
             metadata: string;
             /**
              * File
-             * @description Audio file
+             * Format: binary
+             * @description The audio file.
              */
             file: string;
         };
@@ -1295,59 +1666,101 @@ export interface components {
         CategoryInput: {
             title: components["schemas"]["LocalizedString"];
             description?: components["schemas"]["LocalizedString"] | null;
-            parent_id?: components["schemas"]["models__base__NonEmptyStr__1"] | null;
+            /**
+             * Parent Id
+             * @description The category above it, if there is one.
+             */
+            parent_id?: string | null;
         };
         /** CategoryOutput */
         CategoryOutput: {
             title: components["schemas"]["LocalizedString"];
-            description?: components["schemas"]["LocalizedString"] | null;
-            parent_id?: components["schemas"]["NonEmptyStr-Output"] | null;
-            id: components["schemas"]["NonEmptyStr-Output"];
-            /** Children */
-            children?: string[];
+            description: components["schemas"]["LocalizedString"] | null;
+            /**
+             * Parent Id
+             * @description The category above it, if there is one.
+             */
+            parent_id: string | null;
+            /** Id */
+            id: string;
+            /**
+             * Children
+             * @description IDs of the categories right below it.
+             */
+            children: string[];
         };
         /** CategoryPatch */
         CategoryPatch: {
-            title?: components["schemas"]["LocalizedString"];
-            description?: components["schemas"]["LocalizedString"];
+            title?: components["schemas"]["LocalizedPatch"];
+            description?: components["schemas"]["LocalizedPatch"] | null;
         };
-        /**
-         * ContentOperation
-         * @description Content operation wrapper using discriminated union.
-         */
+        /** ContentOperation */
         ContentOperation: components["schemas"]["InsertOperation"] | components["schemas"]["DeleteOperation"] | components["schemas"]["ReplaceOperation"];
         /** ContentSearchResult */
         ContentSearchResult: {
-            text_id: components["schemas"]["NonEmptyStr-Output"];
-            edition_id: components["schemas"]["NonEmptyStr-Output"];
-            /** Segment Ids */
-            segment_ids?: components["schemas"]["NonEmptyStr-Output"][];
+            /** Text Id */
+            text_id: string;
+            /** Edition Id */
+            edition_id: string;
+            /**
+             * Segment Ids
+             * @description Segments of the match, or of the context when the search was `similar`.
+             */
+            segment_ids: string[];
+            /** @description Where the context is in the edition. */
             context_span: components["schemas"]["ContentSearchSpan"];
-            match_span?: components["schemas"]["ContentSearchSpan"] | null;
-            /** Score */
+            /** @description Where the match is in the edition. `null` when the search was `similar`. */
+            match_span: components["schemas"]["ContentSearchSpan"] | null;
+            /**
+             * Score
+             * Format: double
+             * @description How well it matches. Only useful to compare the results of one search.
+             */
             score: number;
-            /** Context */
+            /**
+             * Context
+             * @description The match and the text around it.
+             */
             context: string;
         };
         /** ContentSearchSpan */
         ContentSearchSpan: {
-            /** Start */
+            /**
+             * Start
+             * Format: int32
+             * @description Position of the first character.
+             */
             start: number;
-            /** End */
+            /**
+             * End
+             * Format: int32
+             * @description Position after the last character.
+             */
             end: number;
         };
         ContributionInputItem: components["schemas"]["PersonContributionInput"] | components["schemas"]["AIContribution"];
         ContributionOutputItem: components["schemas"]["PersonContributionOutput"] | components["schemas"]["AIContribution"];
         /**
          * ContributorRole
+         * @description What the person or AI did.
          * @enum {string}
          */
         ContributorRole: "translator" | "reviser" | "author" | "scholar" | "narrator" | "singer" | "musician";
         /** DeleteOperation */
         DeleteOperation: {
-            /** Start */
+            /**
+             * Start
+             * Format: int32
+             * @description Position of the first character to delete or replace.
+             * @example 10
+             */
             start: number;
-            /** End */
+            /**
+             * End
+             * Format: int32
+             * @description Position after the last character to delete or replace.
+             * @example 20
+             */
             end: number;
             /**
              * @description discriminator enum property added by openapi-typescript
@@ -1357,96 +1770,268 @@ export interface components {
         };
         /** EditionAlignmentInput */
         EditionAlignmentInput: {
-            /** Alignments */
+            /**
+             * Alignments
+             * @description Pairs of segments. The same segment can be in several pairs.
+             */
             alignments: components["schemas"]["SegmentAlignmentPairInput"][];
         };
         /** EditionAlignmentOutput */
         EditionAlignmentOutput: {
-            aligned_edition_id: components["schemas"]["NonEmptyStr-Output"];
-            aligned_text_id: components["schemas"]["NonEmptyStr-Output"];
-            target_edition_id: components["schemas"]["NonEmptyStr-Output"];
-            target_text_id: components["schemas"]["NonEmptyStr-Output"];
+            /** Source Segmentation Id */
+            source_segmentation_id: string;
+            /** Source Edition Id */
+            source_edition_id: string;
+            /** Source Text Id */
+            source_text_id: string;
+            /** Target Segmentation Id */
+            target_segmentation_id: string;
+            /** Target Edition Id */
+            target_edition_id: string;
+            /** Target Text Id */
+            target_text_id: string;
         };
         /** EditionAlignmentPairOutput */
         EditionAlignmentPairOutput: {
+            /** @description A segment of the source segmentation. */
             source_segment: components["schemas"]["SegmentWithContextOutput"];
+            /** @description The segment it is aligned with. */
             target_segment: components["schemas"]["SegmentWithContextOutput"];
         };
-        /** EditionInput */
+        /**
+         * EditionInput
+         * @description What describes an edition, apart from its text and annotations.
+         */
         EditionInput: {
-            bdrc?: components["schemas"]["models__base__NonEmptyStr__1"] | null;
-            wiki?: components["schemas"]["models__base__NonEmptyStr__1"] | null;
+            /**
+             * Bdrc
+             * @description ID in the BDRC library. Two texts, persons or editions can't share one.
+             */
+            bdrc?: string | null;
+            /**
+             * Wiki
+             * @description ID in Wikidata. Two texts, persons or editions can't share one.
+             */
+            wiki?: string | null;
             type: components["schemas"]["EditionType"];
-            source?: components["schemas"]["models__base__NonEmptyStr__1"] | null;
-            colophon?: components["schemas"]["models__base__NonEmptyStr__1"] | null;
+            phonetics_for?: components["schemas"]["LanguageCode"] | null;
+            /**
+             * Style
+             * @description Only for a transliteration: the name of the way it spells the sounds, such as the group that uses it. Always write the name of a style in the same way.
+             * @example Kagyu Monlam
+             */
+            style?: string | null;
+            /**
+             * Source
+             * @description Where the edition comes from.
+             * @example Derge Kangyur
+             */
+            source?: string | null;
+            /**
+             * Colophon
+             * @description Text of the colophon.
+             */
+            colophon?: string | null;
+            /** @description Title at the start of the text. */
             incipit_title?: components["schemas"]["LocalizedString"] | null;
-            /** Alt Incipit Titles */
-            alt_incipit_titles?: components["schemas"]["LocalizedString"][] | null;
+            /**
+             * Alt Incipit Titles
+             * @description Other incipit titles. They need an `incipit_title`.
+             */
+            alt_incipit_titles?: components["schemas"]["LocalizedString"][];
         };
         /** EditionOutput */
         EditionOutput: {
-            bdrc?: components["schemas"]["NonEmptyStr-Output"] | null;
-            wiki?: components["schemas"]["NonEmptyStr-Output"] | null;
+            /**
+             * Bdrc
+             * @description ID in the BDRC library. Two texts, persons or editions can't share one.
+             */
+            bdrc: string | null;
+            /**
+             * Wiki
+             * @description ID in Wikidata. Two texts, persons or editions can't share one.
+             */
+            wiki: string | null;
             type: components["schemas"]["EditionType"];
-            source?: components["schemas"]["NonEmptyStr-Output"] | null;
-            colophon?: components["schemas"]["NonEmptyStr-Output"] | null;
-            incipit_title?: components["schemas"]["LocalizedString"] | null;
-            /** Alt Incipit Titles */
-            alt_incipit_titles?: components["schemas"]["LocalizedString"][] | null;
-            id: components["schemas"]["NonEmptyStr-Output"];
-            text_id: components["schemas"]["NonEmptyStr-Output"];
-            excerpt_of?: components["schemas"]["ExcerptSource"] | null;
+            phonetics_for: components["schemas"]["LanguageCode"] | null;
+            /**
+             * Style
+             * @description Only for a transliteration: the name of the way it spells the sounds, such as the group that uses it. Always write the name of a style in the same way.
+             * @example Kagyu Monlam
+             */
+            style: string | null;
+            /**
+             * Source
+             * @description Where the edition comes from.
+             * @example Derge Kangyur
+             */
+            source: string | null;
+            /**
+             * Colophon
+             * @description Text of the colophon.
+             */
+            colophon: string | null;
+            /** @description Title at the start of the text. */
+            incipit_title: components["schemas"]["LocalizedString"] | null;
+            /**
+             * Alt Incipit Titles
+             * @description Other incipit titles. They need an `incipit_title`.
+             */
+            alt_incipit_titles: components["schemas"]["LocalizedString"][];
+            /** Id */
+            id: string;
+            /** Text Id */
+            text_id: string;
+            excerpt_of: components["schemas"]["ExcerptSource"] | null;
+            transliteration_of: components["schemas"]["TransliterationSource"] | null;
+        };
+        /**
+         * EditionPatch
+         * @description The fields of an edition that can change. The updated edition must follow the rules for a new one.
+         */
+        EditionPatch: {
+            /**
+             * Bdrc
+             * @description ID in the BDRC library. Two texts, persons or editions can't share one.
+             */
+            bdrc?: string | null;
+            /**
+             * Wiki
+             * @description ID in Wikidata. Two texts, persons or editions can't share one.
+             */
+            wiki?: string | null;
+            /** @description Only for a transliteration: the language of its readers, such as `en`, or `zh-Hant` to name the script too. */
+            phonetics_for?: components["schemas"]["LanguageCode"];
+            /**
+             * Style
+             * @description Only for a transliteration: the name of the way it spells the sounds, such as the group that uses it. Always write the name of a style in the same way.
+             * @example Kagyu Monlam
+             */
+            style?: string | null;
+            /**
+             * Source
+             * @description Where the edition comes from.
+             * @example Derge Kangyur
+             */
+            source?: string | null;
+            /**
+             * Colophon
+             * @description Text of the colophon.
+             */
+            colophon?: string | null;
+            incipit_title?: components["schemas"]["LocalizedPatch"] | null;
+            /**
+             * Alt Incipit Titles
+             * @description Other incipit titles. They need an `incipit_title`.
+             */
+            alt_incipit_titles?: components["schemas"]["LocalizedString"][];
         };
         /** EditionRequestModel */
         EditionRequestModel: {
             metadata: components["schemas"]["EditionInput"];
+            /** @description A `diplomatic` edition needs one, and a `collated` one can have one. */
             pagination?: components["schemas"]["PaginationInput"] | null;
+            /** @description A `critical` or `transliteration` edition needs one, and an `excerpt` takes none. */
             segmentation?: components["schemas"]["SegmentationInput"] | null;
-            content?: components["schemas"]["models__base__NonEmptyStr__1"] | null;
-            /** @description For type 'excerpt': the edition and its ordered spans that make up the content */
+            /**
+             * Content
+             * @description The text, which is stored exactly as you send it. Only an `excerpt` takes none.
+             */
+            content?: string | null;
+            /** @description Only an `excerpt` takes and needs this. */
             excerpt_of?: components["schemas"]["ExcerptSource"] | null;
+            /** @description Only a `transliteration` takes and needs this. */
+            transliteration_of?: components["schemas"]["TransliterationSource"] | null;
+        };
+        /** EditionSegmentOutput */
+        EditionSegmentOutput: {
+            /** @default paragraph */
+            type: components["schemas"]["SegmentType"];
+            /**
+             * Reference
+             * @description Number or name of the segment, unique in its segmentation.
+             * @example 1.1
+             */
+            reference: string | null;
+            /**
+             * Lines
+             * @description In order. Each line starts where the previous one ends.
+             */
+            lines: components["schemas"]["Span"][];
+            /** Id */
+            id: string;
+            /**
+             * Text Lines
+             * @description The text of each of the `lines`.
+             * @default []
+             */
+            text_lines: string[];
+            /**
+             * Aligned Segments
+             * @description The segments of the edition in `aligned_with` that are aligned with this one.
+             */
+            aligned_segments: components["schemas"]["SegmentOutput"][];
         };
         /**
          * EditionType
+         * @description What kind of version of the text this is.
+         *
+         *     - `diplomatic`: a transcription of one source. Needs the `bdrc` of that source.
+         *     - `critical`: the edited text. Takes no `bdrc`. A text has at most one.
+         *     - `collated`: a comparison of sources.
+         *     - `excerpt`: parts of an edition of another text, such as one chapter. The text stays in that edition.
+         *     - `transliteration`: the critical edition in another script, such as phonetics for English readers.
          * @enum {string}
          */
-        EditionType: "diplomatic" | "critical" | "collated" | "excerpt";
+        EditionType: "diplomatic" | "critical" | "collated" | "excerpt" | "transliteration";
         /**
          * ExcerptSource
-         * @description Spans of one edition, in that edition's positions, joined in order to make up an excerpt edition.
+         * @description The edition that an excerpt edition takes its text and annotations from.
          */
         ExcerptSource: {
-            edition_id: components["schemas"]["NonEmptyStr-Output"];
-            /** Spans */
+            /** Edition Id */
+            edition_id: string;
+            /**
+             * Spans
+             * @description The parts of that edition, in the order in which they make up the text. They can't overlap or be empty.
+             */
             spans: components["schemas"]["Span"][];
         };
         /** FootnoteInput */
         FootnoteInput: {
             /**
              * Position
-             * @description Gap index where the marker sits (0 to content length, inclusive)
+             * Format: int32
+             * @description The marker goes before the character at this position. 0 is the start of the text, and its length is the end.
              */
             position: number;
-            text: components["schemas"]["models__base__NonEmptyStr__1"];
-            metadata?: components["schemas"]["AnnotationMetadata"] | null;
+            /**
+             * Text
+             * @description Text of the footnote.
+             */
+            text: string;
+            metadata?: components["schemas"]["AnnotationMetadata-Input"] | null;
         };
         /** FootnoteOutput */
         FootnoteOutput: {
             /**
              * Position
-             * @description Gap index where the marker sits (0 to content length, inclusive)
+             * Format: int32
+             * @description The marker goes before the character at this position. 0 is the start of the text, and its length is the end.
              */
             position: number;
-            text: components["schemas"]["NonEmptyStr-Output"];
-            metadata?: components["schemas"]["AnnotationMetadata"] | null;
-            id: components["schemas"]["NonEmptyStr-Output"];
-            edition_id: components["schemas"]["NonEmptyStr-Output"];
-            text_id: components["schemas"]["NonEmptyStr-Output"];
-        };
-        /** HTTPValidationError */
-        HTTPValidationError: {
-            /** Detail */
-            detail?: components["schemas"]["ValidationError"][];
+            /**
+             * Text
+             * @description Text of the footnote.
+             */
+            text: string;
+            metadata: components["schemas"]["AnnotationMetadata-Output"] | null;
+            /** Id */
+            id: string;
+            /** Edition Id */
+            edition_id: string;
+            /** Text Id */
+            text_id: string;
         };
         /** IdResponse */
         IdResponse: {
@@ -1462,151 +2047,510 @@ export interface components {
             type: "insert";
             /**
              * Position
-             * @description Position for INSERT operation
+             * Format: int32
+             * @description The text goes before the character at this position.
+             * @example 10
              */
             position: number;
             /**
              * Text
-             * @description Text to insert
+             * @description Text to insert. It can also be a single space.
              */
             text: string;
         };
+        /**
+         * InsertedSegmentInput
+         * @description A segment with new text. Send either `after_segment_id` or `before_segment_id`.
+         * @example {
+         *       "after_segment_id": "SEGMENT123",
+         *       "text_lines": [
+         *         "First line,\n",
+         *         "second line."
+         *       ]
+         *     }
+         */
+        InsertedSegmentInput: {
+            /** @default paragraph */
+            type: components["schemas"]["SegmentType"];
+            /**
+             * Reference
+             * @description Number or name of the segment, unique in its segmentation.
+             * @example 1.1
+             */
+            reference?: string | null;
+            /**
+             * Text Lines
+             * @description The whole text of the segment, one entry per line. Nothing is added in between.
+             * @example [
+             *       "First line,\n",
+             *       "second line."
+             *     ]
+             */
+            text_lines: string[];
+            /**
+             * After Segment Id
+             * @description The segment that the text goes after.
+             */
+            after_segment_id?: string | null;
+            /**
+             * Before Segment Id
+             * @description The segment that the text goes before.
+             */
+            before_segment_id?: string | null;
+        };
+        /**
+         * Format: language
+         * @description A language, such as `bo`, or a variant of one, such as `zh-Hant`.
+         */
+        LanguageCode: string;
         /** LanguageCreateRequest */
         LanguageCreateRequest: {
-            code: components["schemas"]["models__base__NonEmptyStr__1"];
-            name: components["schemas"]["models__base__NonEmptyStr__1"];
+            code: components["schemas"]["LanguageCode"];
+            /**
+             * Name
+             * @description Name of the language or variant.
+             */
+            name: string;
         };
-        LanguageFilter: string;
         /** LanguageResponse */
         LanguageResponse: {
-            /** Code */
+            /**
+             * Code
+             * Format: language
+             * @description In standard case, such as `zh-Hant`.
+             */
             code: string;
-            /** Name */
+            /**
+             * Name
+             * @description Name of the language or variant.
+             */
             name: string;
+        };
+        /** LanguageUpdateRequest */
+        LanguageUpdateRequest: {
+            /**
+             * Name
+             * @description The new name.
+             */
+            name: string;
+        };
+        /** LanguageWithVariantsResponse */
+        LanguageWithVariantsResponse: {
+            /**
+             * Code
+             * Format: language
+             * @description In standard case, such as `zh-Hant`.
+             */
+            code: string;
+            /**
+             * Name
+             * @description Name of the language or variant.
+             */
+            name: string;
+            /**
+             * Variants
+             * @description Ordered by code. A variant has no variants itself.
+             */
+            variants: components["schemas"]["LanguageResponse"][];
         };
         /**
          * LicenseType
+         * @description A [Creative Commons license](https://creativecommons.org/licenses/), or `public` for the public domain.
          * @enum {string}
          */
         LicenseType: "cc0" | "public" | "cc-by" | "cc-by-sa" | "cc-by-nd" | "cc-by-nc" | "cc-by-nc-sa" | "cc-by-nc-nd" | "copyrighted" | "unknown";
-        /** LocalizedString */
+        /**
+         * LocalizedPatch
+         * @description Adds or replaces the languages it holds, and removes those that are null. The others stay as they are.
+         * @example {
+         *       "en": "Heart Sutra"
+         *     }
+         */
+        LocalizedPatch: {
+            [key: string]: string | null;
+        };
+        /**
+         * LocalizedString
+         * @description The same text in one or more languages. Each has at most 8,164 bytes, about 2,700 Tibetan letters.
+         * @example {
+         *       "bo": "ཤེས་རབ་སྙིང་པོ།",
+         *       "en": "Heart Sutra"
+         *     }
+         */
         LocalizedString: {
-            [key: string]: components["schemas"]["NonEmptyStr-Output"];
+            [key: string]: string;
         };
         /** MarkInput */
         MarkInput: {
             span: components["schemas"]["Span"];
-            metadata?: components["schemas"]["AnnotationMetadata"] | null;
+            metadata?: components["schemas"]["AnnotationMetadata-Input"] | null;
         };
         /** MarkOutput */
         MarkOutput: {
             span: components["schemas"]["Span"];
-            metadata?: components["schemas"]["AnnotationMetadata"] | null;
-            id: components["schemas"]["NonEmptyStr-Output"];
-            edition_id: components["schemas"]["NonEmptyStr-Output"];
-            text_id: components["schemas"]["NonEmptyStr-Output"];
+            metadata: components["schemas"]["AnnotationMetadata-Output"] | null;
+            /** Id */
+            id: string;
+            /** Edition Id */
+            edition_id: string;
+            /** Text Id */
+            text_id: string;
         };
-        "NonEmptyStr-Output": string;
+        /** NewSegmentationInput */
+        NewSegmentationInput: {
+            /**
+             * Segments
+             * @description In order. Each segment starts where the previous one ends.
+             */
+            segments: components["schemas"]["SegmentInput"][];
+            metadata?: components["schemas"]["AnnotationMetadata-Input"] | null;
+            /**
+             * Is Default
+             * @description Add the default segmentation. If it exists but edits removed all its segments, fill it again.
+             * @default false
+             */
+            is_default: boolean;
+        };
         /** NoteInput */
         NoteInput: {
             span: components["schemas"]["Span"];
-            metadata?: components["schemas"]["AnnotationMetadata"] | null;
-            text: components["schemas"]["models__base__NonEmptyStr__1"];
+            metadata?: components["schemas"]["AnnotationMetadata-Input"] | null;
+            /**
+             * Text
+             * @description Text of the note.
+             */
+            text: string;
         };
         /** NoteOutput */
         NoteOutput: {
             span: components["schemas"]["Span"];
-            metadata?: components["schemas"]["AnnotationMetadata"] | null;
-            text: components["schemas"]["NonEmptyStr-Output"];
-            id: components["schemas"]["NonEmptyStr-Output"];
-            edition_id: components["schemas"]["NonEmptyStr-Output"];
-            text_id: components["schemas"]["NonEmptyStr-Output"];
+            metadata: components["schemas"]["AnnotationMetadata-Output"] | null;
+            /**
+             * Text
+             * @description Text of the note.
+             */
+            text: string;
+            /** Id */
+            id: string;
+            /** Edition Id */
+            edition_id: string;
+            /** Text Id */
+            text_id: string;
         };
         /** Page */
         Page: {
-            /** Lines */
+            /**
+             * Lines
+             * @description In order. Each line starts where the previous one ends.
+             */
             lines: components["schemas"]["Span"][];
-            reference: components["schemas"]["NonEmptyStr-Output"];
+            /**
+             * Reference
+             * @description Number of the page or folio.
+             * @example 1a
+             */
+            reference: string;
         };
         /** PaginatedResponse[EditionAlignmentPairOutput] */
         PaginatedResponse_EditionAlignmentPairOutput_: {
-            /** Items */
+            /**
+             * Items
+             * @description The results of this page.
+             */
             items: components["schemas"]["EditionAlignmentPairOutput"][];
-            /** Has More */
+            /**
+             * Has More
+             * @description Whether there is a next page, which starts at `offset` + `limit`.
+             */
             has_more: boolean;
-            /** Offset */
+            /**
+             * Offset
+             * Format: int32
+             * @description The `offset` of the request.
+             */
             offset: number;
-            /** Limit */
+            /**
+             * Limit
+             * Format: int32
+             * @description The `limit` of the request.
+             */
+            limit: number;
+        };
+        /** PaginatedResponse[EditionOutput] */
+        PaginatedResponse_EditionOutput_: {
+            /**
+             * Items
+             * @description The results of this page.
+             */
+            items: components["schemas"]["EditionOutput"][];
+            /**
+             * Has More
+             * @description Whether there is a next page, which starts at `offset` + `limit`.
+             */
+            has_more: boolean;
+            /**
+             * Offset
+             * Format: int32
+             * @description The `offset` of the request.
+             */
+            offset: number;
+            /**
+             * Limit
+             * Format: int32
+             * @description The `limit` of the request.
+             */
+            limit: number;
+        };
+        /** PaginatedResponse[EditionSegmentOutput] */
+        PaginatedResponse_EditionSegmentOutput_: {
+            /**
+             * Items
+             * @description The results of this page.
+             */
+            items: components["schemas"]["EditionSegmentOutput"][];
+            /**
+             * Has More
+             * @description Whether there is a next page, which starts at `offset` + `limit`.
+             */
+            has_more: boolean;
+            /**
+             * Offset
+             * Format: int32
+             * @description The `offset` of the request.
+             */
+            offset: number;
+            /**
+             * Limit
+             * Format: int32
+             * @description The `limit` of the request.
+             */
             limit: number;
         };
         /** PaginatedResponse[PersonOutput] */
         PaginatedResponse_PersonOutput_: {
-            /** Items */
+            /**
+             * Items
+             * @description The results of this page.
+             */
             items: components["schemas"]["PersonOutput"][];
-            /** Has More */
+            /**
+             * Has More
+             * @description Whether there is a next page, which starts at `offset` + `limit`.
+             */
             has_more: boolean;
-            /** Offset */
+            /**
+             * Offset
+             * Format: int32
+             * @description The `offset` of the request.
+             */
             offset: number;
-            /** Limit */
+            /**
+             * Limit
+             * Format: int32
+             * @description The `limit` of the request.
+             */
+            limit: number;
+        };
+        /** PaginatedResponse[RelatedSegmentOutput] */
+        PaginatedResponse_RelatedSegmentOutput_: {
+            /**
+             * Items
+             * @description The results of this page.
+             */
+            items: components["schemas"]["RelatedSegmentOutput"][];
+            /**
+             * Has More
+             * @description Whether there is a next page, which starts at `offset` + `limit`.
+             */
+            has_more: boolean;
+            /**
+             * Offset
+             * Format: int32
+             * @description The `offset` of the request.
+             */
+            offset: number;
+            /**
+             * Limit
+             * Format: int32
+             * @description The `limit` of the request.
+             */
+            limit: number;
+        };
+        /** PaginatedResponse[RelatedTextOutput] */
+        PaginatedResponse_RelatedTextOutput_: {
+            /**
+             * Items
+             * @description The results of this page.
+             */
+            items: components["schemas"]["RelatedTextOutput"][];
+            /**
+             * Has More
+             * @description Whether there is a next page, which starts at `offset` + `limit`.
+             */
+            has_more: boolean;
+            /**
+             * Offset
+             * Format: int32
+             * @description The `offset` of the request.
+             */
+            offset: number;
+            /**
+             * Limit
+             * Format: int32
+             * @description The `limit` of the request.
+             */
             limit: number;
         };
         /** PaginatedResponse[SegmentOutput] */
         PaginatedResponse_SegmentOutput_: {
-            /** Items */
+            /**
+             * Items
+             * @description The results of this page.
+             */
             items: components["schemas"]["SegmentOutput"][];
-            /** Has More */
+            /**
+             * Has More
+             * @description Whether there is a next page, which starts at `offset` + `limit`.
+             */
             has_more: boolean;
-            /** Offset */
+            /**
+             * Offset
+             * Format: int32
+             * @description The `offset` of the request.
+             */
             offset: number;
-            /** Limit */
+            /**
+             * Limit
+             * Format: int32
+             * @description The `limit` of the request.
+             */
             limit: number;
         };
         /** PaginatedResponse[SegmentWithContextOutput] */
         PaginatedResponse_SegmentWithContextOutput_: {
-            /** Items */
+            /**
+             * Items
+             * @description The results of this page.
+             */
             items: components["schemas"]["SegmentWithContextOutput"][];
-            /** Has More */
+            /**
+             * Has More
+             * @description Whether there is a next page, which starts at `offset` + `limit`.
+             */
             has_more: boolean;
-            /** Offset */
+            /**
+             * Offset
+             * Format: int32
+             * @description The `offset` of the request.
+             */
             offset: number;
-            /** Limit */
+            /**
+             * Limit
+             * Format: int32
+             * @description The `limit` of the request.
+             */
             limit: number;
         };
         /** PaginatedResponse[TextOutput] */
         PaginatedResponse_TextOutput_: {
-            /** Items */
+            /**
+             * Items
+             * @description The results of this page.
+             */
             items: components["schemas"]["TextOutput"][];
-            /** Has More */
+            /**
+             * Has More
+             * @description Whether there is a next page, which starts at `offset` + `limit`.
+             */
             has_more: boolean;
-            /** Offset */
+            /**
+             * Offset
+             * Format: int32
+             * @description The `offset` of the request.
+             */
             offset: number;
-            /** Limit */
+            /**
+             * Limit
+             * Format: int32
+             * @description The `limit` of the request.
+             */
             limit: number;
         };
-        /** PaginationInput */
+        /** PaginatedResponse[TextSearchResult] */
+        PaginatedResponse_TextSearchResult_: {
+            /**
+             * Items
+             * @description The results of this page.
+             */
+            items: components["schemas"]["TextSearchResult"][];
+            /**
+             * Has More
+             * @description Whether there is a next page, which starts at `offset` + `limit`.
+             */
+            has_more: boolean;
+            /**
+             * Offset
+             * Format: int32
+             * @description The `offset` of the request.
+             */
+            offset: number;
+            /**
+             * Limit
+             * Format: int32
+             * @description The `limit` of the request.
+             */
+            limit: number;
+        };
+        /**
+         * PaginationInput
+         * @description Says which text is on which page of the source.
+         */
         PaginationInput: {
-            /** Volumes */
-            volumes: components["schemas"]["Volume"][];
-            metadata?: components["schemas"]["AnnotationMetadata"] | null;
+            /**
+             * Volumes
+             * @description In the order of their numbers, without overlaps. There can be gaps between them.
+             */
+            volumes: components["schemas"]["Volume-Input"][];
+            metadata?: components["schemas"]["AnnotationMetadata-Input"] | null;
         };
         /** PaginationOutput */
         PaginationOutput: {
-            /** Volumes */
-            volumes: components["schemas"]["Volume"][];
-            metadata?: components["schemas"]["AnnotationMetadata"] | null;
-            id: components["schemas"]["NonEmptyStr-Output"];
-            edition_id: components["schemas"]["NonEmptyStr-Output"];
-            text_id: components["schemas"]["NonEmptyStr-Output"];
+            /**
+             * Volumes
+             * @description In the order of their numbers, without overlaps. There can be gaps between them.
+             */
+            volumes: components["schemas"]["Volume-Output"][];
+            metadata: components["schemas"]["AnnotationMetadata-Output"] | null;
+            /** Id */
+            id: string;
+            /** Edition Id */
+            edition_id: string;
+            /** Text Id */
+            text_id: string;
         };
-        /** PersonContributionInput */
+        Performer: components["schemas"]["PersonPerformer"] | components["schemas"]["AIPerformer"];
+        /**
+         * PersonContributionInput
+         * @description Names a person by either `id` or `bdrc`.
+         * @example {
+         *       "bdrc": "P64",
+         *       "role": "author",
+         *       "type": "person"
+         *     }
+         */
         PersonContributionInput: {
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
             type: "person";
-            id?: components["schemas"]["models__base__NonEmptyStr__1"] | null;
-            bdrc_id?: components["schemas"]["models__base__NonEmptyStr__1"] | null;
+            /** Id */
+            id?: string | null;
+            /**
+             * Bdrc
+             * @description BDRC ID of the person.
+             */
+            bdrc?: string | null;
             role: components["schemas"]["ContributorRole"];
         };
         /** PersonContributionOutput */
@@ -1616,94 +2560,379 @@ export interface components {
              * @enum {string}
              */
             type: "person";
-            id?: components["schemas"]["NonEmptyStr-Output"] | null;
-            bdrc_id?: components["schemas"]["NonEmptyStr-Output"] | null;
+            /** Id */
+            id: string | null;
+            /**
+             * Bdrc
+             * @description BDRC ID of the person.
+             */
+            bdrc: string | null;
             role: components["schemas"]["ContributorRole"];
-            name?: components["schemas"]["LocalizedString"] | null;
+            name: components["schemas"]["LocalizedString"] | null;
         };
-        /** PersonInput */
+        /**
+         * PersonInput
+         * @example {
+         *       "alt_names": [
+         *         {
+         *           "bo": "རྗེ་ཙོང་ཁ་པ།",
+         *           "en": "Je Tsongkhapa"
+         *         }
+         *       ],
+         *       "bdrc": "P64",
+         *       "name": {
+         *         "bo": "ཙོང་ཁ་པ།",
+         *         "en": "Tsongkhapa"
+         *       },
+         *       "wiki": "Q234330"
+         *     }
+         */
         PersonInput: {
-            bdrc?: components["schemas"]["models__base__NonEmptyStr__1"] | null;
-            wiki?: components["schemas"]["models__base__NonEmptyStr__1"] | null;
+            /**
+             * Bdrc
+             * @description ID in the BDRC library. Two texts, persons or editions can't share one.
+             */
+            bdrc?: string | null;
+            /**
+             * Wiki
+             * @description ID in Wikidata. Two texts, persons or editions can't share one.
+             */
+            wiki?: string | null;
             name: components["schemas"]["LocalizedString"];
-            /** Alt Names */
-            alt_names?: components["schemas"]["LocalizedString"][] | null;
-        };
-        /** PersonOutput */
-        PersonOutput: {
-            bdrc?: components["schemas"]["NonEmptyStr-Output"] | null;
-            wiki?: components["schemas"]["NonEmptyStr-Output"] | null;
-            name: components["schemas"]["LocalizedString"];
-            /** Alt Names */
-            alt_names?: components["schemas"]["LocalizedString"][] | null;
-            id: components["schemas"]["NonEmptyStr-Output"];
-        };
-        /** PersonPatch */
-        PersonPatch: {
-            bdrc?: components["schemas"]["models__base__NonEmptyStr__1"];
-            wiki?: components["schemas"]["models__base__NonEmptyStr__1"];
-            name?: components["schemas"]["LocalizedString"];
-            /** Alt Names */
+            /**
+             * Alt Names
+             * @description Other names. Duplicates, and names equal to `name`, are left out.
+             */
             alt_names?: components["schemas"]["LocalizedString"][];
+        };
+        /**
+         * PersonOutput
+         * @example {
+         *       "alt_names": [
+         *         {
+         *           "bo": "རྗེ་ཙོང་ཁ་པ།",
+         *           "en": "Je Tsongkhapa"
+         *         }
+         *       ],
+         *       "bdrc": "P64",
+         *       "id": "PER123",
+         *       "name": {
+         *         "bo": "ཙོང་ཁ་པ།",
+         *         "en": "Tsongkhapa"
+         *       },
+         *       "wiki": "Q234330"
+         *     }
+         */
+        PersonOutput: {
+            /**
+             * Bdrc
+             * @description ID in the BDRC library. Two texts, persons or editions can't share one.
+             */
+            bdrc: string | null;
+            /**
+             * Wiki
+             * @description ID in Wikidata. Two texts, persons or editions can't share one.
+             */
+            wiki: string | null;
+            name: components["schemas"]["LocalizedString"];
+            /**
+             * Alt Names
+             * @description Other names. Duplicates, and names equal to `name`, are left out.
+             */
+            alt_names: components["schemas"]["LocalizedString"][];
+            /** Id */
+            id: string;
+        };
+        /**
+         * PersonPatch
+         * @example {
+         *       "name": {
+         *         "en": "Je Tsongkhapa"
+         *       }
+         *     }
+         */
+        PersonPatch: {
+            /**
+             * Bdrc
+             * @description ID in the BDRC library. Two texts, persons or editions can't share one.
+             */
+            bdrc?: string | null;
+            /**
+             * Wiki
+             * @description ID in Wikidata. Two texts, persons or editions can't share one.
+             */
+            wiki?: string | null;
+            name?: components["schemas"]["LocalizedPatch"];
+            /**
+             * Alt Names
+             * @description Other names. Duplicates, and names equal to `name`, are left out.
+             */
+            alt_names?: components["schemas"]["LocalizedString"][];
+        };
+        /**
+         * PersonPerformer
+         * @example {
+         *       "bdrc": "P64",
+         *       "role": "narrator",
+         *       "type": "person"
+         *     }
+         */
+        PersonPerformer: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "person";
+            /** Id */
+            id?: string | null;
+            /**
+             * Bdrc
+             * @description BDRC ID of the person.
+             */
+            bdrc?: string | null;
+            /**
+             * Role
+             * @description What the person or AI did.
+             * @enum {string}
+             */
+            role: "narrator" | "singer" | "musician";
         };
         /** PresignedUrlResponse */
         PresignedUrlResponse: {
-            /** Url */
+            /**
+             * Url
+             * Format: uri
+             * @description Works without an API key until it expires, so don't store or log it.
+             */
             url: string;
             /**
              * Expires At
              * Format: date-time
+             * @description One hour from now, in UTC.
              */
             expires_at: string;
         };
         /**
-         * RecordingAudioUrl
-         * @description A short-lived link to a recording's audio file that any player can open without an API key.
-         */
-        RecordingAudioUrl: {
-            /** @description Presigned storage URL; supports range requests and seeking */
-            url: components["schemas"]["NonEmptyStr-Output"];
-            /**
-             * Expires In
-             * @description Seconds until the URL stops working
-             */
-            expires_in: number;
-        };
-        /**
          * RecordingCue
-         * @description The stretch of audio during which the text in `span` is being recited.
+         * @description The part of a recording in which the text in `span` is recited.
          */
         RecordingCue: {
+            /** @description The recited text, as positions in the edition that the recording follows. */
             span: components["schemas"]["Span"];
-            /** Start Ms */
+            /**
+             * Start Ms
+             * Format: int32
+             * @description Start in the recording, in milliseconds.
+             * @example 0
+             */
             start_ms: number;
-            /** End Ms */
+            /**
+             * End Ms
+             * Format: int32
+             * @description End in the recording, in milliseconds.
+             * @example 4200
+             */
             end_ms: number;
+        };
+        /** RecordingInput */
+        RecordingInput: {
+            /** @description Name of this version, such as `With music`. */
+            title?: components["schemas"]["LocalizedString"] | null;
+            /**
+             * Duration Ms
+             * @description Length in milliseconds. The API doesn't read it from the file.
+             */
+            duration_ms?: number | null;
+            /**
+             * Edition Id
+             * @description The edition that the recording follows. It has to be an edition of the text of the audio.
+             */
+            edition_id: string;
         };
         /** RecordingOutput */
         RecordingOutput: {
-            title?: components["schemas"]["LocalizedString"] | null;
-            /** Duration Ms */
-            duration_ms?: number | null;
-            id: components["schemas"]["NonEmptyStr-Output"];
-            audio_id: components["schemas"]["NonEmptyStr-Output"];
-            text_id: components["schemas"]["NonEmptyStr-Output"];
-            edition_id?: components["schemas"]["NonEmptyStr-Output"] | null;
+            /** @description Name of this version, such as `With music`. */
+            title: components["schemas"]["LocalizedString"] | null;
+            /**
+             * Duration Ms
+             * @description Length in milliseconds. The API doesn't read it from the file.
+             */
+            duration_ms: number | null;
+            /**
+             * Edition Id
+             * @description The edition that the recording follows. It has to be an edition of the text of the audio.
+             */
+            edition_id: string;
+            /** Id */
+            id: string;
+            /** Audio Id */
+            audio_id: string;
+            /** Text Id */
+            text_id: string;
             format: components["schemas"]["AudioFormat"];
-            /** Size Bytes */
+            /**
+             * Size Bytes
+             * Format: int32
+             * @description Size of the file.
+             */
             size_bytes: number;
         };
         /** RecordingPatch */
         RecordingPatch: {
-            title?: components["schemas"]["LocalizedString"];
-            /** Duration Ms */
-            duration_ms?: number;
+            title?: components["schemas"]["LocalizedPatch"] | null;
+            /**
+             * Duration Ms
+             * @description Length in milliseconds. The API doesn't read it from the file.
+             */
+            duration_ms?: number | null;
+        };
+        /** RelatedSegmentOutput */
+        RelatedSegmentOutput: {
+            /** Id */
+            id: string;
+            /** Edition Id */
+            edition_id: string;
+            /** Text Id */
+            text_id: string;
+            /** @default paragraph */
+            type: components["schemas"]["SegmentType"];
+            /**
+             * Reference
+             * @description Number or name of the segment, unique in its segmentation.
+             * @example 1.1
+             */
+            reference: string | null;
+            /**
+             * Lines
+             * @description In order. Each line starts where the previous one ends.
+             */
+            lines: components["schemas"]["Span"][];
+            /**
+             * Text Lines
+             * @description The text of each of the `lines`.
+             * @default []
+             */
+            text_lines: string[];
+            /** Segmentation Id */
+            segmentation_id: string;
+            /** @description Title of its text. */
+            title: components["schemas"]["LocalizedString"];
+            /** @description Language of its text. */
+            language: components["schemas"]["LanguageCode"];
+            /**
+             * Tag Ids
+             * @description The tags of all applications, or only those of the one in `X-Application`.
+             */
+            tag_ids: string[];
+            /** @description How its text is related to that of the requested segment. `null` when it is the same text, or when they are only connected through other texts, such as two commentaries on the same text. */
+            relation: components["schemas"]["TextRelation"] | null;
+        };
+        /** RelatedTextOutput */
+        RelatedTextOutput: {
+            /**
+             * Bdrc
+             * @description ID in the BDRC library. Two texts, persons or editions can't share one.
+             */
+            bdrc: string | null;
+            /**
+             * Wiki
+             * @description ID in Wikidata. Two texts, persons or editions can't share one.
+             */
+            wiki: string | null;
+            /**
+             * Date
+             * @description When it was written or performed, in any format.
+             */
+            date: string | null;
+            /** @description Needs a title in the language of the text. A variant counts as the same language. */
+            title: components["schemas"]["LocalizedString"];
+            /**
+             * Alt Titles
+             * @description Other titles. Duplicates, and titles equal to `title`, are left out.
+             */
+            alt_titles: components["schemas"]["LocalizedString"][];
+            language: components["schemas"]["LanguageCode"];
+            /**
+             * Commentary Of
+             * @description The text that this one comments on.
+             */
+            commentary_of: string | null;
+            /**
+             * Translation Of
+             * @description The text that this one translates.
+             */
+            translation_of: string | null;
+            /**
+             * Part Of
+             * @description The larger text that this one is a part of, for example as a chapter.
+             */
+            part_of: string | null;
+            /** @default unknown */
+            license: components["schemas"]["LicenseType"];
+            /** Id */
+            id: string;
+            /**
+             * Category Ids
+             * @description The categories of all applications, or only those of the one in `X-Application`.
+             */
+            category_ids: string[];
+            /**
+             * Contributions
+             * @description Who wrote, translated or edited it.
+             */
+            contributions: components["schemas"]["ContributionOutputItem"][];
+            /**
+             * Commentaries
+             * @description IDs of the texts that comment on this one.
+             */
+            commentaries: string[];
+            /**
+             * Translations
+             * @description IDs of the texts that translate this one.
+             */
+            translations: string[];
+            /**
+             * Parts
+             * @description IDs of the texts that are a part of this one.
+             */
+            parts: string[];
+            /**
+             * Editions
+             * @description IDs of its editions, including transliterations.
+             */
+            editions: string[];
+            /**
+             * Critical Edition Id
+             * @description ID of its `critical` edition. A text has at most one.
+             */
+            critical_edition_id: string | null;
+            /**
+             * Audios
+             * @description IDs of its audios.
+             */
+            audios: string[];
+            /**
+             * Tag Ids
+             * @description The tags of all applications, or only those of the one in `X-Application`.
+             */
+            tag_ids: string[];
+            relation: components["schemas"]["TextRelation"];
         };
         /** ReplaceOperation */
         ReplaceOperation: {
-            /** Start */
+            /**
+             * Start
+             * Format: int32
+             * @description Position of the first character to delete or replace.
+             * @example 10
+             */
             start: number;
-            /** End */
+            /**
+             * End
+             * Format: int32
+             * @description Position after the last character to delete or replace.
+             * @example 20
+             */
             end: number;
             /**
              * @description discriminator enum property added by openapi-typescript
@@ -1712,117 +2941,241 @@ export interface components {
             type: "replace";
             /**
              * Text
-             * @description Replacement text
+             * @description The new text.
              */
             text: string;
         };
         /** SegmentAlignmentPairInput */
         SegmentAlignmentPairInput: {
-            source_segment_reference: components["schemas"]["models__base__NonEmptyStr__1"];
-            target_segment_reference: components["schemas"]["models__base__NonEmptyStr__1"];
+            /**
+             * Source Segment Reference
+             * @description The `reference` of the source segment.
+             */
+            source_segment_reference: string;
+            /**
+             * Target Segment Reference
+             * @description The `reference` of the target segment.
+             */
+            target_segment_reference: string;
         };
         /** SegmentInput */
         SegmentInput: {
-            /** Lines */
-            lines: components["schemas"]["Span"][];
-            /**
-             * @description Segment type; defaults to 'paragraph'
-             * @default paragraph
-             */
+            /** @default paragraph */
             type: components["schemas"]["SegmentType"];
-            reference?: components["schemas"]["models__base__NonEmptyStr__1"] | null;
+            /**
+             * Reference
+             * @description Number or name of the segment, unique in its segmentation.
+             * @example 1.1
+             */
+            reference?: string | null;
+            /**
+             * Lines
+             * @description In order. Each line starts where the previous one ends.
+             */
+            lines: components["schemas"]["Span"][];
         };
         /** SegmentOutput */
         SegmentOutput: {
-            /** Lines */
-            lines: components["schemas"]["Span"][];
-            id: components["schemas"]["NonEmptyStr-Output"];
             /** @default paragraph */
             type: components["schemas"]["SegmentType"];
-            reference?: components["schemas"]["NonEmptyStr-Output"] | null;
+            /**
+             * Reference
+             * @description Number or name of the segment, unique in its segmentation.
+             * @example 1.1
+             */
+            reference: string | null;
+            /**
+             * Lines
+             * @description In order. Each line starts where the previous one ends.
+             */
+            lines: components["schemas"]["Span"][];
+            /** Id */
+            id: string;
+            /**
+             * Text Lines
+             * @description The text of each of the `lines`.
+             * @default []
+             */
+            text_lines: string[];
+        };
+        /** SegmentPatch */
+        SegmentPatch: {
+            type?: components["schemas"]["SegmentType"];
+            /**
+             * Reference
+             * @description Number or name of the segment, unique in its segmentation.
+             * @example 1.1
+             */
+            reference?: string | null;
+            /**
+             * Text Lines
+             * @description The whole text of the segment, one entry per line. Nothing is added in between.
+             * @example [
+             *       "First line,\n",
+             *       "second line."
+             *     ]
+             */
+            text_lines?: string[];
+        };
+        /** SegmentPatchItem */
+        SegmentPatchItem: {
+            type?: components["schemas"]["SegmentType"];
+            /**
+             * Reference
+             * @description Number or name of the segment, unique in its segmentation.
+             * @example 1.1
+             */
+            reference?: string | null;
+            /** Id */
+            id: string;
         };
         /**
          * SegmentType
+         * @description The role of the segment in the text.
          * @enum {string}
          */
         SegmentType: "paragraph" | "verse" | "title" | "back_matter" | "front_matter" | "top_segment";
         /** SegmentWithContextOutput */
         SegmentWithContextOutput: {
-            /** Lines */
-            lines: components["schemas"]["Span"][];
-            id: components["schemas"]["NonEmptyStr-Output"];
+            /** Id */
+            id: string;
+            /** Edition Id */
+            edition_id: string;
+            /** Text Id */
+            text_id: string;
             /** @default paragraph */
             type: components["schemas"]["SegmentType"];
-            reference?: components["schemas"]["NonEmptyStr-Output"] | null;
-            segmentation_id: components["schemas"]["NonEmptyStr-Output"];
-            edition_id: components["schemas"]["NonEmptyStr-Output"];
-            text_id: components["schemas"]["NonEmptyStr-Output"];
-            /** Tag Ids */
-            tag_ids?: string[] | null;
+            /**
+             * Reference
+             * @description Number or name of the segment, unique in its segmentation.
+             * @example 1.1
+             */
+            reference: string | null;
+            /**
+             * Lines
+             * @description In order. Each line starts where the previous one ends.
+             */
+            lines: components["schemas"]["Span"][];
+            /**
+             * Text Lines
+             * @description The text of each of the `lines`.
+             * @default []
+             */
+            text_lines: string[];
+            /** Segmentation Id */
+            segmentation_id: string;
+            /** @description Title of its text. */
+            title: components["schemas"]["LocalizedString"];
+            /** @description Language of its text. */
+            language: components["schemas"]["LanguageCode"];
+            /**
+             * Tag Ids
+             * @description The tags of all applications, or only those of the one in `X-Application`.
+             */
+            tag_ids: string[];
         };
-        /** SegmentationInput */
+        /**
+         * SegmentationInput
+         * @description Divides the text, or a part of it, into segments.
+         */
         SegmentationInput: {
             /**
              * Segments
-             * @description Ordered, contiguous segments without overlaps or gaps
+             * @description In order. Each segment starts where the previous one ends.
              */
             segments: components["schemas"]["SegmentInput"][];
-            metadata?: components["schemas"]["AnnotationMetadata"] | null;
+            metadata?: components["schemas"]["AnnotationMetadata-Input"] | null;
         };
         /** SegmentationOutput */
         SegmentationOutput: {
-            id: components["schemas"]["NonEmptyStr-Output"];
-            edition_id: components["schemas"]["NonEmptyStr-Output"];
-            text_id: components["schemas"]["NonEmptyStr-Output"];
-            metadata?: components["schemas"]["AnnotationMetadata"] | null;
+            /** Id */
+            id: string;
+            /** Edition Id */
+            edition_id: string;
+            /** Text Id */
+            text_id: string;
+            /**
+             * Is Default
+             * @description Whether search, excerpts and transliterations use this one.
+             */
+            is_default: boolean;
+            metadata: components["schemas"]["AnnotationMetadata-Output"] | null;
         };
         /**
          * Span
-         * @description Half-open character range. Empty ranges mark positions, such as headings without their own content.
+         * @description A range of characters, counted in Unicode code points. An empty one marks a place, such as a heading.
          */
         Span: {
             /**
              * Start
-             * @description Start character position (inclusive)
+             * Format: int32
+             * @description Position of the first character.
+             * @example 0
              */
             start: number;
             /**
              * End
-             * @description End character position (exclusive)
+             * Format: int32
+             * @description Position after the last character.
+             * @example 50
              */
             end: number;
         };
         /** TableOfContentsInput */
         TableOfContentsInput: {
-            /** Sections */
+            /**
+             * Sections
+             * @description In order, without overlaps.
+             */
             sections: components["schemas"]["TableOfContentsSectionInput"][];
-            metadata?: components["schemas"]["AnnotationMetadata"] | null;
+            metadata?: components["schemas"]["AnnotationMetadata-Input"] | null;
         };
         /** TableOfContentsOutput */
         TableOfContentsOutput: {
-            id: components["schemas"]["NonEmptyStr-Output"];
-            edition_id: components["schemas"]["NonEmptyStr-Output"];
-            text_id: components["schemas"]["NonEmptyStr-Output"];
-            /** Sections */
+            /** Id */
+            id: string;
+            /** Edition Id */
+            edition_id: string;
+            /** Text Id */
+            text_id: string;
+            /**
+             * Sections
+             * @description Ordered by position.
+             */
             sections: components["schemas"]["TableOfContentsSectionOutput"][];
-            metadata?: components["schemas"]["AnnotationMetadata"] | null;
+            metadata: components["schemas"]["AnnotationMetadata-Output"] | null;
         };
-        /** TableOfContentsSectionInput */
+        /**
+         * TableOfContentsSectionInput
+         * @description A chapter or a smaller section. A heading without text of its own has an empty span.
+         */
         TableOfContentsSectionInput: {
             title: components["schemas"]["LocalizedString"];
             summary?: components["schemas"]["LocalizedString"] | null;
             span: components["schemas"]["Span"];
-            /** Subsections */
+            /**
+             * Subsections
+             * @description In order, without overlaps, and inside the span of this section.
+             */
             subsections?: components["schemas"]["TableOfContentsSectionInput"][];
         };
         /** TableOfContentsSectionOutput */
         TableOfContentsSectionOutput: {
-            id: components["schemas"]["NonEmptyStr-Output"];
+            /** Id */
+            id: string;
             title: components["schemas"]["LocalizedString"];
-            summary?: components["schemas"]["LocalizedString"] | null;
+            summary: components["schemas"]["LocalizedString"] | null;
             span: components["schemas"]["Span"];
-            /** Subsections */
-            subsections?: components["schemas"]["TableOfContentsSectionOutput"][];
+            /**
+             * Segment Id
+             * @description Where to start reading: the segment of the default segmentation that the section starts in, or else its first one. A heading without text has the next one.
+             */
+            segment_id: string | null;
+            /**
+             * Subsections
+             * @description Ordered by position.
+             */
+            subsections: components["schemas"]["TableOfContentsSectionOutput"][];
         };
         /** TagInput */
         TagInput: {
@@ -1832,114 +3185,469 @@ export interface components {
         /** TagOutput */
         TagOutput: {
             title: components["schemas"]["LocalizedString"];
-            description?: components["schemas"]["LocalizedString"] | null;
-            id: components["schemas"]["NonEmptyStr-Output"];
+            description: components["schemas"]["LocalizedString"] | null;
+            /** Id */
+            id: string;
+        };
+        /** TagPatch */
+        TagPatch: {
+            title?: components["schemas"]["LocalizedPatch"];
+            description?: components["schemas"]["LocalizedPatch"] | null;
         };
         /** TextInput */
         TextInput: {
-            bdrc?: components["schemas"]["models__base__NonEmptyStr__1"] | null;
-            wiki?: components["schemas"]["models__base__NonEmptyStr__1"] | null;
-            date?: components["schemas"]["models__base__NonEmptyStr__1"] | null;
+            /**
+             * Bdrc
+             * @description ID in the BDRC library. Two texts, persons or editions can't share one.
+             */
+            bdrc?: string | null;
+            /**
+             * Wiki
+             * @description ID in Wikidata. Two texts, persons or editions can't share one.
+             */
+            wiki?: string | null;
+            /**
+             * Date
+             * @description When it was written or performed, in any format.
+             */
+            date?: string | null;
+            /** @description Needs a title in the language of the text. A variant counts as the same language. */
             title: components["schemas"]["LocalizedString"];
-            /** Alt Titles */
-            alt_titles?: components["schemas"]["LocalizedString"][] | null;
-            language: components["schemas"]["models__base__NonEmptyStr__1"];
-            commentary_of?: components["schemas"]["models__base__NonEmptyStr__1"] | null;
-            translation_of?: components["schemas"]["models__base__NonEmptyStr__1"] | null;
-            /** @description The larger text this text is a part of */
-            part_of?: components["schemas"]["models__base__NonEmptyStr__1"] | null;
-            /** @default public */
+            /**
+             * Alt Titles
+             * @description Other titles. Duplicates, and titles equal to `title`, are left out.
+             */
+            alt_titles?: components["schemas"]["LocalizedString"][];
+            language: components["schemas"]["LanguageCode"];
+            /**
+             * Commentary Of
+             * @description The text that this one comments on.
+             */
+            commentary_of?: string | null;
+            /**
+             * Translation Of
+             * @description The text that this one translates.
+             */
+            translation_of?: string | null;
+            /**
+             * Part Of
+             * @description The larger text that this one is a part of, for example as a chapter.
+             */
+            part_of?: string | null;
+            /** @default unknown */
             license: components["schemas"]["LicenseType"];
-            category_id?: components["schemas"]["models__base__NonEmptyStr__1"];
-            /** Contributions */
+            /**
+             * Category Ids
+             * @description At least one, and only one below each top-level category. Leave it out for a translation, which has the categories of its original.
+             */
+            category_ids?: string[];
+            /**
+             * Contributions
+             * @description Who wrote, translated or edited it. Leave it out when that is unknown.
+             */
             contributions?: components["schemas"]["ContributionInputItem"][];
-            /** Tag Ids */
-            tag_ids?: components["schemas"]["models__base__NonEmptyStr__1"][];
+            /**
+             * Tag Ids
+             * @description Tags to add. All translations of a text share its tags.
+             */
+            tag_ids?: string[];
         };
         /** TextLanguageResponse */
         TextLanguageResponse: {
-            /** Code */
+            /**
+             * Code
+             * Format: language
+             * @description In standard case, such as `zh-Hant`.
+             */
             code: string;
-            /** Name */
+            /**
+             * Name
+             * @description Name of the language or variant.
+             */
             name: string;
-            /** Text Count */
+            /**
+             * Text Count
+             * Format: int32
+             * @description How many texts are in this language, including its variants.
+             */
+            text_count: number;
+            /**
+             * Variants
+             * @description Only variants with texts, ordered by code.
+             */
+            variants: components["schemas"]["TextLanguageVariantResponse"][];
+        };
+        /** TextLanguageVariantResponse */
+        TextLanguageVariantResponse: {
+            /**
+             * Code
+             * Format: language
+             * @description In standard case, such as `zh-Hant`.
+             */
+            code: string;
+            /**
+             * Name
+             * @description Name of the language or variant.
+             */
+            name: string;
+            /**
+             * Text Count
+             * Format: int32
+             * @description How many texts are in exactly this language or variant.
+             */
             text_count: number;
         };
         /** TextOutput */
         TextOutput: {
-            bdrc?: components["schemas"]["NonEmptyStr-Output"] | null;
-            wiki?: components["schemas"]["NonEmptyStr-Output"] | null;
-            date?: components["schemas"]["NonEmptyStr-Output"] | null;
+            /**
+             * Bdrc
+             * @description ID in the BDRC library. Two texts, persons or editions can't share one.
+             */
+            bdrc: string | null;
+            /**
+             * Wiki
+             * @description ID in Wikidata. Two texts, persons or editions can't share one.
+             */
+            wiki: string | null;
+            /**
+             * Date
+             * @description When it was written or performed, in any format.
+             */
+            date: string | null;
+            /** @description Needs a title in the language of the text. A variant counts as the same language. */
             title: components["schemas"]["LocalizedString"];
-            /** Alt Titles */
-            alt_titles?: components["schemas"]["LocalizedString"][] | null;
-            language: components["schemas"]["NonEmptyStr-Output"];
-            commentary_of?: components["schemas"]["NonEmptyStr-Output"] | null;
-            translation_of?: components["schemas"]["NonEmptyStr-Output"] | null;
-            /** @description The larger text this text is a part of */
-            part_of?: components["schemas"]["NonEmptyStr-Output"] | null;
-            /** @default public */
+            /**
+             * Alt Titles
+             * @description Other titles. Duplicates, and titles equal to `title`, are left out.
+             */
+            alt_titles: components["schemas"]["LocalizedString"][];
+            language: components["schemas"]["LanguageCode"];
+            /**
+             * Commentary Of
+             * @description The text that this one comments on.
+             */
+            commentary_of: string | null;
+            /**
+             * Translation Of
+             * @description The text that this one translates.
+             */
+            translation_of: string | null;
+            /**
+             * Part Of
+             * @description The larger text that this one is a part of, for example as a chapter.
+             */
+            part_of: string | null;
+            /** @default unknown */
             license: components["schemas"]["LicenseType"];
-            id: components["schemas"]["NonEmptyStr-Output"];
-            category_id: components["schemas"]["NonEmptyStr-Output"];
-            /** Contributions */
+            /** Id */
+            id: string;
+            /**
+             * Category Ids
+             * @description The categories of all applications, or only those of the one in `X-Application`.
+             */
+            category_ids: string[];
+            /**
+             * Contributions
+             * @description Who wrote, translated or edited it.
+             */
             contributions: components["schemas"]["ContributionOutputItem"][];
-            /** Commentaries */
-            commentaries?: string[];
-            /** Translations */
-            translations?: string[];
-            /** Parts */
-            parts?: string[];
-            /** Editions */
-            editions?: string[];
-            /** Audios */
-            audios?: string[];
-            /** Tag Ids */
-            tag_ids?: string[];
+            /**
+             * Commentaries
+             * @description IDs of the texts that comment on this one.
+             */
+            commentaries: string[];
+            /**
+             * Translations
+             * @description IDs of the texts that translate this one.
+             */
+            translations: string[];
+            /**
+             * Parts
+             * @description IDs of the texts that are a part of this one.
+             */
+            parts: string[];
+            /**
+             * Editions
+             * @description IDs of its editions, including transliterations.
+             */
+            editions: string[];
+            /**
+             * Critical Edition Id
+             * @description ID of its `critical` edition. A text has at most one.
+             */
+            critical_edition_id: string | null;
+            /**
+             * Audios
+             * @description IDs of its audios.
+             */
+            audios: string[];
+            /**
+             * Tag Ids
+             * @description The tags of all applications, or only those of the one in `X-Application`.
+             */
+            tag_ids: string[];
         };
         /** TextPatch */
         TextPatch: {
-            bdrc?: components["schemas"]["models__base__NonEmptyStr__1"];
-            wiki?: components["schemas"]["models__base__NonEmptyStr__1"];
-            date?: components["schemas"]["models__base__NonEmptyStr__1"];
-            title?: components["schemas"]["LocalizedString"];
-            /** Alt Titles */
+            /**
+             * Bdrc
+             * @description ID in the BDRC library. Two texts, persons or editions can't share one.
+             */
+            bdrc?: string | null;
+            /**
+             * Wiki
+             * @description ID in Wikidata. Two texts, persons or editions can't share one.
+             */
+            wiki?: string | null;
+            /**
+             * Date
+             * @description When it was written or performed, in any format.
+             */
+            date?: string | null;
+            title?: components["schemas"]["LocalizedPatch"];
+            /**
+             * Alt Titles
+             * @description Other titles. Duplicates, and titles equal to `title`, are left out.
+             */
             alt_titles?: components["schemas"]["LocalizedString"][];
-            language?: components["schemas"]["models__base__NonEmptyStr__1"];
-            category_id?: components["schemas"]["models__base__NonEmptyStr__1"];
-            expected_category_id?: components["schemas"]["models__base__NonEmptyStr__1"];
+            language?: components["schemas"]["LanguageCode"];
+            /**
+             * Category Ids
+             * @description Replaces all categories, or only those of the application in `X-Application`. Also changes the original and all translations.
+             */
+            category_ids?: string[];
             license?: components["schemas"]["LicenseType"];
-            /** Contributions */
+            /**
+             * Contributions
+             * @description Replaces the whole list.
+             */
             contributions?: components["schemas"]["ContributionInputItem"][];
-            /** Tag Ids */
-            tag_ids?: components["schemas"]["models__base__NonEmptyStr__1"][];
+            /**
+             * Tag Ids
+             * @description Replaces all tags, or only those of the application in `X-Application`.
+             */
+            tag_ids?: string[];
         };
-        /** ValidationError */
-        ValidationError: {
-            /** Location */
-            loc: (string | number)[];
-            /** Message */
-            msg: string;
-            /** Error Type */
-            type: string;
-            /** Input */
-            input?: unknown;
-            /** Context */
-            ctx?: Record<string, never>;
+        /**
+         * TextRelation
+         * @description How a text is related to the requested one.
+         *
+         *     - `translation`: it is the same work, so the original or a translation.
+         *     - `commentary`: it comments on the work, or is a translation of such a text.
+         *     - `root`: the work comments on it, or on another translation of it.
+         * @enum {string}
+         */
+        TextRelation: "translation" | "commentary" | "root";
+        /** TextSearchResult */
+        TextSearchResult: {
+            /**
+             * Bdrc
+             * @description ID in the BDRC library. Two texts, persons or editions can't share one.
+             */
+            bdrc: string | null;
+            /**
+             * Wiki
+             * @description ID in Wikidata. Two texts, persons or editions can't share one.
+             */
+            wiki: string | null;
+            /**
+             * Date
+             * @description When it was written or performed, in any format.
+             */
+            date: string | null;
+            /** @description Needs a title in the language of the text. A variant counts as the same language. */
+            title: components["schemas"]["LocalizedString"];
+            /**
+             * Alt Titles
+             * @description Other titles. Duplicates, and titles equal to `title`, are left out.
+             */
+            alt_titles: components["schemas"]["LocalizedString"][];
+            language: components["schemas"]["LanguageCode"];
+            /**
+             * Commentary Of
+             * @description The text that this one comments on.
+             */
+            commentary_of: string | null;
+            /**
+             * Translation Of
+             * @description The text that this one translates.
+             */
+            translation_of: string | null;
+            /**
+             * Part Of
+             * @description The larger text that this one is a part of, for example as a chapter.
+             */
+            part_of: string | null;
+            /** @default unknown */
+            license: components["schemas"]["LicenseType"];
+            /** Id */
+            id: string;
+            /**
+             * Category Ids
+             * @description The categories of all applications, or only those of the one in `X-Application`.
+             */
+            category_ids: string[];
+            /**
+             * Contributions
+             * @description Who wrote, translated or edited it.
+             */
+            contributions: components["schemas"]["ContributionOutputItem"][];
+            /**
+             * Commentaries
+             * @description IDs of the texts that comment on this one.
+             */
+            commentaries: string[];
+            /**
+             * Translations
+             * @description IDs of the texts that translate this one.
+             */
+            translations: string[];
+            /**
+             * Parts
+             * @description IDs of the texts that are a part of this one.
+             */
+            parts: string[];
+            /**
+             * Editions
+             * @description IDs of its editions, including transliterations.
+             */
+            editions: string[];
+            /**
+             * Critical Edition Id
+             * @description ID of its `critical` edition. A text has at most one.
+             */
+            critical_edition_id: string | null;
+            /**
+             * Audios
+             * @description IDs of its audios.
+             */
+            audios: string[];
+            /**
+             * Tag Ids
+             * @description The tags of all applications, or only those of the one in `X-Application`.
+             */
+            tag_ids: string[];
+            /**
+             * Matched In
+             * @description The first of these that matches.
+             * @enum {string}
+             */
+            matched_in: "title" | "author" | "content";
+            /** @description The best passage. `null` when the title or author matches. */
+            passage: components["schemas"]["ContentSearchResult"] | null;
         };
-        /** Volume */
-        Volume: {
+        /** TransliterationLanguageResponse */
+        TransliterationLanguageResponse: {
+            /**
+             * Code
+             * Format: language
+             * @description In standard case, such as `zh-Hant`.
+             */
+            code: string;
+            /**
+             * Name
+             * @description Name of the language or variant.
+             */
+            name: string;
+            /**
+             * Text Count
+             * Format: int32
+             * @description How many texts have a transliteration in this language, in any style or none.
+             */
+            text_count: number;
+            /**
+             * Styles
+             * @description Ordered by name. Empty if none has a `style`.
+             */
+            styles: components["schemas"]["TransliterationStyleResponse"][];
+        };
+        /**
+         * TransliterationSource
+         * @description The critical edition that a transliteration renders in another script.
+         */
+        TransliterationSource: {
+            /** Edition Id */
+            edition_id: string;
+        };
+        /** TransliterationStyleResponse */
+        TransliterationStyleResponse: {
+            /**
+             * Name
+             * @description The `style` of the transliterations.
+             */
+            name: string;
+            /**
+             * Text Count
+             * Format: int32
+             * @description How many texts have a transliteration in this language and style.
+             */
+            text_count: number;
+        };
+        /** Volume-Input */
+        "Volume-Input": {
             /**
              * Index
-             * @description Volume number in the source collection
+             * @description Number of the volume in the source, such as 34 for Degé Kangyur vol. 34. Required and unique when there are several volumes.
              */
             index?: number | null;
-            /** Pages */
+            /**
+             * Pages
+             * @description In order. Each page starts where the previous one ends, and has at least one character.
+             */
             pages: components["schemas"]["Page"][];
-            metadata?: components["schemas"]["AnnotationMetadata"] | null;
+            metadata?: components["schemas"]["AnnotationMetadata-Input"] | null;
         };
-        models__base__NonEmptyStr__1: string;
-        models__base__NonEmptyStr__2: string;
+        /** Volume-Output */
+        "Volume-Output": {
+            /**
+             * Index
+             * @description Number of the volume in the source, such as 34 for Degé Kangyur vol. 34. Required and unique when there are several volumes.
+             */
+            index: number | null;
+            /**
+             * Pages
+             * @description In order. Each page starts where the previous one ends, and has at least one character.
+             */
+            pages: components["schemas"]["Page"][];
+            metadata: components["schemas"]["AnnotationMetadata-Output"] | null;
+        };
+        /**
+         * Problem
+         * @description An error, in the form of [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457).
+         */
+        Problem: {
+            /**
+             * Type
+             * Format: uri-reference
+             * @description Always `about:blank`.
+             * @default about:blank
+             */
+            type: string;
+            /**
+             * Title
+             * @description Name of the status code.
+             */
+            title: string;
+            /**
+             * Status
+             * Format: int32
+             * @description The status code.
+             */
+            status: number;
+            /**
+             * Detail
+             * @description What is wrong. The wording can change, so don't match on it.
+             */
+            detail: string;
+            /**
+             * Errors
+             * @description Only for an invalid request: the `detail` of each error, and a `pointer` to its place.
+             * @default null
+             */
+            errors: {
+                [key: string]: string;
+            }[] | null;
+        };
     };
     responses: never;
     parameters: never;
@@ -1949,7 +3657,7 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    health_check____health_get: {
+    health_check: {
         parameters: {
             query?: never;
             header?: never;
@@ -1965,30 +3673,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        [key: string]: unknown;
+                        [key: string]: string;
                     };
                 };
             };
         };
     };
-    get_all_texts_v2_texts_get: {
+    get_texts: {
         parameters: {
             query?: {
+                /** @description Only this text. Repeat it to read several. IDs that don't exist are left out. */
+                id?: string[];
+                /** @description Only the text of this edition. Repeat it for several. IDs that don't exist are left out. */
+                edition_id?: string[];
+                /** @description Only texts in this category or in the categories below it. */
                 category_id?: string | null;
-                /** @description Application tag IDs. Repeat the parameter for groups that must all match; within a group, comma-separated IDs are alternatives. `tag_id=A,B&tag_id=C` means (A or B) and C. */
+                /** @description Only texts with this tag. Repeat it to find texts with any of several tags. */
                 tag_id?: string[];
+                /** @description Only texts to which this person contributed, in any role. */
                 author_id?: string | null;
+                /** @description Only the text with this BDRC ID. */
                 bdrc?: string | null;
+                /** @description Only the text with this Wikidata ID. */
                 wiki?: string | null;
-                language?: components["schemas"]["LanguageFilter"] | null;
-                /** @description Filter by title, minimum 2 characters */
-                title?: components["schemas"]["models__base__NonEmptyStr__2"] | null;
-                /** @description Maximum number of items to return */
+                /** @description Only texts with this license. Repeat it to allow several licenses. */
+                license?: components["schemas"]["LicenseType"][];
+                /** @description Only texts in this language. A language includes its variants. */
+                language?: components["schemas"]["LanguageCode"] | null;
+                /** @description Maximum number of items to return. */
                 limit?: number;
-                /** @description Number of items to skip */
+                /** @description Number of items to skip. */
                 offset?: number;
+                /** @description Only texts with a similar title. The spelling can differ, such as `zhi ba lha` for `ཞི་བ་ལྷ་`. */
+                title?: string | null;
             };
             header?: {
+                /** @description Only return and change the tags of this application. */
                 "X-Application"?: string | null;
             };
             path?: never;
@@ -2005,21 +3725,58 @@ export interface operations {
                     "application/json": components["schemas"]["PaginatedResponse_TextOutput_"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    create_text_v2_texts_post: {
+    create_text: {
         parameters: {
             query?: never;
             header?: {
+                /** @description Only return and change the tags of this application. */
                 "X-Application"?: string | null;
             };
             path?: never;
@@ -2034,32 +3791,98 @@ export interface operations {
             /** @description Successful Response */
             201: {
                 headers: {
+                    /** @description The path of the new resource */
+                    Location?: string;
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["IdResponse"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    get_text_languages_v2_texts_languages_get: {
+    get_text_languages: {
         parameters: {
             query?: {
+                /** @description Only this text. Repeat it to read several. IDs that don't exist are left out. */
+                id?: string[];
+                /** @description Only the text of this edition. Repeat it for several. IDs that don't exist are left out. */
+                edition_id?: string[];
+                /** @description Only texts in this category or in the categories below it. */
                 category_id?: string | null;
-                /** @description Application tag IDs. Repeat the parameter for groups that must all match; within a group, comma-separated IDs are alternatives. `tag_id=A,B&tag_id=C` means (A or B) and C. */
+                /** @description Only texts with this tag. Repeat it to find texts with any of several tags. */
                 tag_id?: string[];
+                /** @description Only texts to which this person contributed, in any role. */
                 author_id?: string | null;
+                /** @description Only the text with this BDRC ID. */
                 bdrc?: string | null;
+                /** @description Only the text with this Wikidata ID. */
                 wiki?: string | null;
+                /** @description Only texts with this license. Repeat it to allow several licenses. */
+                license?: components["schemas"]["LicenseType"][];
             };
             header?: never;
             path?: never;
@@ -2076,25 +3899,144 @@ export interface operations {
                     "application/json": components["schemas"]["TextLanguageResponse"][];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    get_text_v2_texts__text_id__get: {
+    get_transliteration_languages: {
+        parameters: {
+            query?: {
+                /** @description Only this text. Repeat it to read several. IDs that don't exist are left out. */
+                id?: string[];
+                /** @description Only the text of this edition. Repeat it for several. IDs that don't exist are left out. */
+                edition_id?: string[];
+                /** @description Only texts in this category or in the categories below it. */
+                category_id?: string | null;
+                /** @description Only texts with this tag. Repeat it to find texts with any of several tags. */
+                tag_id?: string[];
+                /** @description Only texts to which this person contributed, in any role. */
+                author_id?: string | null;
+                /** @description Only the text with this BDRC ID. */
+                bdrc?: string | null;
+                /** @description Only the text with this Wikidata ID. */
+                wiki?: string | null;
+                /** @description Only texts with this license. Repeat it to allow several licenses. */
+                license?: components["schemas"]["LicenseType"][];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransliterationLanguageResponse"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_text: {
         parameters: {
             query?: never;
             header?: {
+                /** @description Only return and change the tags of this application. */
                 "X-Application"?: string | null;
             };
             path: {
-                /** @description The ID of the text to retrieve */
+                /** @description The ID of the text */
                 text_id: string;
             };
             cookie?: never;
@@ -2110,30 +4052,68 @@ export interface operations {
                     "application/json": components["schemas"]["TextOutput"];
                 };
             };
-            /** @description Text not found */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
             };
-            /** @description Validation Error */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    delete_text_v2_texts__text_id__delete: {
+    delete_text: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                /** @description The ID of the text to delete */
+                /** @description The ID of the text */
                 text_id: string;
             };
             cookie?: never;
@@ -2147,25 +4127,80 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    update_text_v2_texts__text_id__patch: {
+    update_text: {
         parameters: {
             query?: never;
             header?: {
+                /** @description Only return and change the tags of this application. */
                 "X-Application"?: string | null;
             };
             path: {
-                /** @description The ID of the text to update */
+                /** @description The ID of the text */
                 text_id: string;
             };
             cookie?: never;
@@ -2185,22 +4220,89 @@ export interface operations {
                     "application/json": components["schemas"]["TextOutput"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    get_editions_v2_texts__text_id__editions_get: {
+    get_editions: {
         parameters: {
             query?: {
-                /** @description Filter by edition type */
-                edition_type?: components["schemas"]["EditionType"] | null;
+                /** @description Only editions of this type. */
+                type?: components["schemas"]["EditionType"] | null;
+                /** @description Only transliterations for readers of exactly this language, so `zh` doesn't find `zh-Hant`. */
+                phonetics_for?: components["schemas"]["LanguageCode"] | null;
+                /** @description Only transliterations with exactly this style. */
+                style?: string | null;
             };
             header?: never;
             path: {
@@ -2220,18 +4322,63 @@ export interface operations {
                     "application/json": components["schemas"]["EditionOutput"][];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    create_edition_v2_texts__text_id__editions_post: {
+    create_edition: {
         parameters: {
             query?: never;
             header?: never;
@@ -2250,24 +4397,176 @@ export interface operations {
             /** @description Successful Response */
             201: {
                 headers: {
+                    /** @description The path of the new resource */
+                    Location?: string;
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["IdResponse"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    get_audios_v2_texts__text_id__audios_get: {
+    get_related_texts: {
+        parameters: {
+            query?: {
+                /** @description Maximum number of items to return. */
+                limit?: number;
+                /** @description Number of items to skip. */
+                offset?: number;
+                /** @description Only texts that are related in this way. */
+                relation?: components["schemas"]["TextRelation"] | null;
+            };
+            header?: {
+                /** @description Only return and change the tags of this application. */
+                "X-Application"?: string | null;
+            };
+            path: {
+                /** @description The ID of the text */
+                text_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedResponse_RelatedTextOutput_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_audios: {
         parameters: {
             query?: never;
             header?: never;
@@ -2288,23 +4587,68 @@ export interface operations {
                     "application/json": components["schemas"]["AudioOutput"][];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    create_audio_v2_texts__text_id__audios_post: {
+    create_audio: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                /** @description The ID of the recited text */
+                /** @description The ID of the text */
                 text_id: string;
             };
             cookie?: never;
@@ -2318,33 +4662,90 @@ export interface operations {
             /** @description Successful Response */
             201: {
                 headers: {
+                    /** @description The path of the new resource */
+                    Location?: string;
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["IdResponse"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    tag_text_v2_texts__text_id__tags__tag_id__post: {
+    tag_text: {
         parameters: {
             query?: never;
             header?: {
+                /** @description Only return and change the tags of this application. */
                 "X-Application"?: string | null;
             };
             path: {
                 /** @description The ID of the text */
                 text_id: string;
-                /** @description The ID of the tag to add */
+                /** @description The ID of the tag */
                 tag_id: string;
             };
             cookie?: never;
@@ -2358,27 +4759,73 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    untag_text_v2_texts__text_id__tags__tag_id__delete: {
+    untag_text: {
         parameters: {
             query?: never;
             header?: {
+                /** @description Only return and change the tags of this application. */
                 "X-Application"?: string | null;
             };
             path: {
                 /** @description The ID of the text */
                 text_id: string;
-                /** @description The ID of the tag to remove */
+                /** @description The ID of the tag */
                 tag_id: string;
             };
             cookie?: never;
@@ -2392,18 +4839,301 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    get_metadata_v2_editions__edition_id__get: {
+    categorize_text: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Only return and change the tags of this application. */
+                "X-Application"?: string | null;
+            };
+            path: {
+                /** @description The ID of the text */
+                text_id: string;
+                /** @description The ID of the category */
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    uncategorize_text: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Only return and change the tags of this application. */
+                "X-Application"?: string | null;
+            };
+            path: {
+                /** @description The ID of the text */
+                text_id: string;
+                /** @description The ID of the category */
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_editions_by_text: {
+        parameters: {
+            query: {
+                /** @description Only editions of this type. */
+                type?: components["schemas"]["EditionType"] | null;
+                /** @description Only transliterations for readers of exactly this language, so `zh` doesn't find `zh-Hant`. */
+                phonetics_for?: components["schemas"]["LanguageCode"] | null;
+                /** @description Only transliterations with exactly this style. */
+                style?: string | null;
+                /** @description Maximum number of items to return. */
+                limit?: number;
+                /** @description Number of items to skip. */
+                offset?: number;
+                /** @description Only editions of this text. Repeat it for several. IDs that don't exist are left out. */
+                text_id: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedResponse_EditionOutput_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_edition: {
         parameters: {
             query?: never;
             header?: never;
@@ -2424,18 +5154,72 @@ export interface operations {
                     "application/json": components["schemas"]["EditionOutput"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    delete_edition_v2_editions__edition_id__delete: {
+    delete_edition: {
         parameters: {
             query?: never;
             header?: never;
@@ -2454,23 +5238,176 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    get_content_v2_editions__edition_id__content_get: {
+    update_edition: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The ID of the edition */
+                edition_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditionPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EditionOutput"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_content: {
         parameters: {
             query?: {
-                /** @description Start position for text slice */
+                /** @description Start of a part of the text. Needs `span_end`. */
                 span_start?: number | null;
-                /** @description End position for text slice */
+                /** @description End of a part of the text. Needs `span_start`. */
                 span_end?: number | null;
             };
             header?: never;
@@ -2491,18 +5428,72 @@ export interface operations {
                     "application/json": string;
                 };
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    patch_content_v2_editions__edition_id__content_patch: {
+    patch_content: {
         parameters: {
             query?: never;
             header?: never;
@@ -2525,18 +5516,81 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    get_content_url_v2_editions__edition_id__content_url_get: {
+    get_content_url: {
         parameters: {
             query?: never;
             header?: never;
@@ -2557,18 +5611,72 @@ export interface operations {
                     "application/json": components["schemas"]["PresignedUrlResponse"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    get_segmentation_annotation_v2_editions__edition_id__segmentation_get: {
+    get_segmentations: {
         parameters: {
             query?: never;
             header?: never;
@@ -2586,21 +5694,75 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SegmentationOutput"];
+                    "application/json": components["schemas"]["SegmentationOutput"][];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    post_segmentation_annotation_v2_editions__edition_id__segmentation_post: {
+    post_segmentation: {
         parameters: {
             query?: never;
             header?: never;
@@ -2612,67 +5774,104 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SegmentationInput"];
+                "application/json": components["schemas"]["NewSegmentationInput"];
             };
         };
         responses: {
             /** @description Successful Response */
             201: {
                 headers: {
+                    /** @description The path of the new resource */
+                    Location?: string;
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["IdResponse"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-        };
-    };
-    delete_segmentation_annotation_v2_editions__edition_id__segmentation_delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description The ID of the edition */
-                edition_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    get_segmentation_segments_v2_editions__edition_id__segmentation_segments_get: {
+    get_edition_segments: {
         parameters: {
             query?: {
-                /** @description Maximum number of segments to return */
+                /** @description Maximum number of items to return. */
                 limit?: number;
-                /** @description Number of items to skip */
+                /** @description Number of items to skip. */
                 offset?: number;
+                /** @description Another edition, to show next to this one. Each segment then has the `aligned_segments` of its default segmentation. The two can also be aligned through a third edition, such as the original. Nothing is found in an excerpt or a transliteration, because these have no alignments. */
+                aligned_with?: string | null;
             };
             header?: never;
             path: {
@@ -2689,21 +5888,75 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PaginatedResponse_SegmentOutput_"];
+                    "application/json": components["schemas"]["PaginatedResponse_EditionSegmentOutput_"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    get_alignment_annotations_v2_editions__edition_id__alignments_get: {
+    get_pagination_annotation: {
         parameters: {
             query?: never;
             header?: never;
@@ -2721,53 +5974,75 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["EditionAlignmentOutput"][];
+                    "application/json": components["schemas"]["PaginationOutput"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-        };
-    };
-    get_pagination_annotation_v2_editions__edition_id__pagination_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description The ID of the edition */
-                edition_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PaginationOutput"] | null;
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Validation Error */
-            422: {
+            /** @description Problem details */
+            default: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    post_pagination_annotation_v2_editions__edition_id__pagination_post: {
+    post_pagination_annotation: {
         parameters: {
             query?: never;
             header?: never;
@@ -2786,24 +6061,89 @@ export interface operations {
             /** @description Successful Response */
             201: {
                 headers: {
+                    /** @description The path of the new resource */
+                    Location?: string;
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["IdResponse"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    get_table_of_contents_annotations_v2_editions__edition_id__table_of_contents_get: {
+    get_table_of_contents_annotations: {
         parameters: {
             query?: never;
             header?: never;
@@ -2824,18 +6164,72 @@ export interface operations {
                     "application/json": components["schemas"]["TableOfContentsOutput"][];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    post_table_of_contents_annotation_v2_editions__edition_id__table_of_contents_post: {
+    post_table_of_contents_annotation: {
         parameters: {
             query?: never;
             header?: never;
@@ -2854,24 +6248,89 @@ export interface operations {
             /** @description Successful Response */
             201: {
                 headers: {
+                    /** @description The path of the new resource */
+                    Location?: string;
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["IdResponse"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    get_bibliographic_annotations_v2_editions__edition_id__bibliographic_get: {
+    get_bibliographic_annotations: {
         parameters: {
             query?: never;
             header?: never;
@@ -2892,18 +6351,72 @@ export interface operations {
                     "application/json": components["schemas"]["BibliographicMetadataOutput"][];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    post_bibliographic_annotation_v2_editions__edition_id__bibliographic_post: {
+    post_bibliographic_annotations: {
         parameters: {
             query?: never;
             header?: never;
@@ -2915,7 +6428,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["BibliographicMetadataInput"];
+                "application/json": components["schemas"]["BibliographicMetadataInput"][];
             };
         };
         responses: {
@@ -2925,21 +6438,84 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["IdResponse"];
+                    "application/json": components["schemas"]["IdResponse"][];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    get_durchen_annotations_v2_editions__edition_id__durchens_get: {
+    get_durchen_annotations: {
         parameters: {
             query?: never;
             header?: never;
@@ -2960,18 +6536,72 @@ export interface operations {
                     "application/json": components["schemas"]["NoteOutput"][];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    post_durchen_annotations_v2_editions__edition_id__durchens_post: {
+    post_durchen_annotations: {
         parameters: {
             query?: never;
             header?: never;
@@ -2996,18 +6626,81 @@ export interface operations {
                     "application/json": components["schemas"]["IdResponse"][];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    get_footnote_annotations_v2_editions__edition_id__footnotes_get: {
+    get_footnote_annotations: {
         parameters: {
             query?: never;
             header?: never;
@@ -3028,18 +6721,72 @@ export interface operations {
                     "application/json": components["schemas"]["FootnoteOutput"][];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    post_footnote_annotations_v2_editions__edition_id__footnotes_post: {
+    post_footnote_annotations: {
         parameters: {
             query?: never;
             header?: never;
@@ -3064,18 +6811,81 @@ export interface operations {
                     "application/json": components["schemas"]["IdResponse"][];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    delete_footnote_annotations_v2_editions__edition_id__footnotes_delete: {
+    delete_footnote_annotations: {
         parameters: {
             query?: never;
             header?: never;
@@ -3094,18 +6904,72 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    get_yigchung_annotations_v2_editions__edition_id__yigchungs_get: {
+    get_yigchung_annotations: {
         parameters: {
             query?: never;
             header?: never;
@@ -3126,18 +6990,72 @@ export interface operations {
                     "application/json": components["schemas"]["MarkOutput"][];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    post_yigchung_annotations_v2_editions__edition_id__yigchungs_post: {
+    post_yigchung_annotations: {
         parameters: {
             query?: never;
             header?: never;
@@ -3162,18 +7080,81 @@ export interface operations {
                     "application/json": components["schemas"]["IdResponse"][];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    get_recordings_v2_editions__edition_id__recordings_get: {
+    get_edition_recordings: {
         parameters: {
             query?: never;
             header?: never;
@@ -3194,50 +7175,72 @@ export interface operations {
                     "application/json": components["schemas"]["RecordingOutput"][];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-        };
-    };
-    get_related_editions_v2_editions__edition_id__related_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description The ID of the edition */
-                edition_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["EditionOutput"][];
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Validation Error */
-            422: {
+            /** @description Problem details */
+            default: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    get_person_v2_persons__person_id__get: {
+    get_person: {
         parameters: {
             query?: never;
             header?: never;
@@ -3258,18 +7261,63 @@ export interface operations {
                     "application/json": components["schemas"]["PersonOutput"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    delete_person_v2_persons__person_id__delete: {
+    delete_person: {
         parameters: {
             query?: never;
             header?: never;
@@ -3288,18 +7336,72 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    update_person_v2_persons__person_id__patch: {
+    update_person: {
         parameters: {
             query?: never;
             header?: never;
@@ -3324,29 +7426,92 @@ export interface operations {
                     "application/json": components["schemas"]["PersonOutput"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    get_all_persons_v2_persons_get: {
+    get_persons: {
         parameters: {
             query?: {
-                /** @description Filter by person name, minimum 2 characters */
-                name?: components["schemas"]["models__base__NonEmptyStr__2"] | null;
-                /** @description Filter by BDRC ID */
+                /** @description Only persons with a similar name. The spelling can differ, such as `zhi ba lha` for `ཞི་བ་ལྷ་`. */
+                name?: string | null;
+                /** @description Only the person with this BDRC ID. */
                 bdrc?: string | null;
-                /** @description Filter by Wiki ID */
+                /** @description Only the person with this Wikidata ID. */
                 wiki?: string | null;
-                /** @description Maximum number of items to return */
+                /** @description Maximum number of items to return. */
                 limit?: number;
-                /** @description Number of items to skip */
+                /** @description Number of items to skip. */
                 offset?: number;
             };
             header?: never;
@@ -3364,18 +7529,54 @@ export interface operations {
                     "application/json": components["schemas"]["PaginatedResponse_PersonOutput_"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    create_person_v2_persons_post: {
+    create_person: {
         parameters: {
             query?: never;
             header?: never;
@@ -3391,30 +7592,87 @@ export interface operations {
             /** @description Successful Response */
             201: {
                 headers: {
+                    /** @description The path of the new resource */
+                    Location?: string;
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["IdResponse"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    get_categories_v2_categories_get: {
+    get_categories: {
         parameters: {
             query?: {
-                /** @description Filter by parent category ID */
+                /** @description Only categories right below this one. */
                 parent_id?: string | null;
             };
             header: {
+                /** @description The application to work with. */
                 "X-Application": string;
             };
             path?: never;
@@ -3431,21 +7689,58 @@ export interface operations {
                     "application/json": components["schemas"]["CategoryOutput"][];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    create_category_v2_categories_post: {
+    create_category: {
         parameters: {
             query?: never;
             header: {
+                /** @description The application to work with. */
                 "X-Application": string;
             };
             path?: never;
@@ -3460,30 +7755,88 @@ export interface operations {
             /** @description Successful Response */
             201: {
                 headers: {
+                    /** @description The path of the new resource */
+                    Location?: string;
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["IdResponse"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    get_category_by_id_v2_categories__category_id__get: {
+    get_category: {
         parameters: {
             query?: never;
             header: {
+                /** @description The application to work with. */
                 "X-Application": string;
             };
             path: {
+                /** @description The ID of the category */
                 category_id: string;
             };
             cookie?: never;
@@ -3499,21 +7852,67 @@ export interface operations {
                     "application/json": components["schemas"]["CategoryOutput"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    delete_category_v2_categories__category_id__delete: {
+    delete_category: {
         parameters: {
             query?: never;
             header: {
+                /** @description The application to work with. */
                 "X-Application": string;
             };
             path: {
@@ -3531,21 +7930,76 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    update_category_v2_categories__category_id__patch: {
+    update_category: {
         parameters: {
             query?: never;
             header: {
+                /** @description The application to work with. */
                 "X-Application": string;
             };
             path: {
@@ -3569,21 +8023,85 @@ export interface operations {
                     "application/json": components["schemas"]["CategoryOutput"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    get_tags_v2_tags_get: {
+    get_tags: {
         parameters: {
             query?: never;
             header: {
+                /** @description The application to work with. */
                 "X-Application": string;
             };
             path?: never;
@@ -3600,21 +8118,58 @@ export interface operations {
                     "application/json": components["schemas"]["TagOutput"][];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    create_tag_v2_tags_post: {
+    create_tag: {
         parameters: {
             query?: never;
             header: {
+                /** @description The application to work with. */
                 "X-Application": string;
             };
             path?: never;
@@ -3629,27 +8184,164 @@ export interface operations {
             /** @description Successful Response */
             201: {
                 headers: {
+                    /** @description The path of the new resource */
+                    Location?: string;
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["IdResponse"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    delete_tag_v2_tags__tag_id__delete: {
+    get_tag: {
         parameters: {
             query?: never;
             header: {
+                /** @description The application to work with. */
+                "X-Application": string;
+            };
+            path: {
+                /** @description The ID of the tag */
+                tag_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagOutput"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    delete_tag: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The application to work with. */
                 "X-Application": string;
             };
             path: {
@@ -3667,18 +8359,165 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    get_all_languages_v2_languages_get: {
+    update_tag: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The application to work with. */
+                "X-Application": string;
+            };
+            path: {
+                /** @description The ID of the tag */
+                tag_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TagPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagOutput"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_languages: {
         parameters: {
             query?: never;
             header?: never;
@@ -3693,12 +8532,57 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["LanguageResponse"][];
+                    "application/json": components["schemas"]["LanguageWithVariantsResponse"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    create_language_v2_languages_post: {
+    create_language: {
         parameters: {
             query?: never;
             header?: never;
@@ -3714,30 +8598,163 @@ export interface operations {
             /** @description Successful Response */
             201: {
                 headers: {
+                    /** @description The path of the new resource */
+                    Location?: string;
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["LanguageResponse"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    delete_language_v2_languages__code__delete: {
+    get_language: {
         parameters: {
             query?: never;
             header?: never;
             path: {
                 /** @description The language code */
-                code: string;
+                code: components["schemas"]["LanguageCode"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LanguageWithVariantsResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    delete_language: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The language code */
+                code: components["schemas"]["LanguageCode"];
             };
             cookie?: never;
         };
@@ -3750,33 +8767,264 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    get_edition_pair_alignments_v2_editions__source_edition_id__alignments__target_edition_id__get: {
+    update_language: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The language code */
+                code: components["schemas"]["LanguageCode"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LanguageUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LanguageResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_segmentation_alignments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The ID of the segmentation */
+                segmentation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EditionAlignmentOutput"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_segmentation_pair_alignments: {
         parameters: {
             query?: {
-                /** @description Maximum number of segments to return */
+                /** @description Maximum number of items to return. */
                 limit?: number;
-                /** @description Number of items to skip */
+                /** @description Number of items to skip. */
                 offset?: number;
             };
             header?: {
+                /** @description Only return and change the tags of this application. */
                 "X-Application"?: string | null;
             };
             path: {
-                /** @description The source edition ID */
-                source_edition_id: string;
-                /** @description The target edition ID */
-                target_edition_id: string;
+                /** @description The source segmentation ID */
+                source_segmentation_id: string;
+                /** @description The target segmentation ID */
+                target_segmentation_id: string;
             };
             cookie?: never;
         };
@@ -3791,26 +9039,80 @@ export interface operations {
                     "application/json": components["schemas"]["PaginatedResponse_EditionAlignmentPairOutput_"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    replace_edition_pair_alignments_v2_editions__source_edition_id__alignments__target_edition_id__put: {
+    replace_segmentation_pair_alignments: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                /** @description The source edition ID */
-                source_edition_id: string;
-                /** @description The target edition ID */
-                target_edition_id: string;
+                /** @description The source segmentation ID */
+                source_segmentation_id: string;
+                /** @description The target segmentation ID */
+                target_segmentation_id: string;
             };
             cookie?: never;
         };
@@ -3827,26 +9129,89 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    delete_edition_pair_alignments_v2_editions__source_edition_id__alignments__target_edition_id__delete: {
+    delete_segmentation_pair_alignments: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                /** @description The source edition ID */
-                source_edition_id: string;
-                /** @description The target edition ID */
-                target_edition_id: string;
+                /** @description The source segmentation ID */
+                source_segmentation_id: string;
+                /** @description The target segmentation ID */
+                target_segmentation_id: string;
             };
             cookie?: never;
         };
@@ -3859,18 +9224,522 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    get_pagination_v2_paginations__pagination_id__get: {
+    get_segmentation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The ID of the segmentation */
+                segmentation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SegmentationOutput"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    delete_segmentation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The ID of the segmentation */
+                segmentation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_segments: {
+        parameters: {
+            query?: {
+                /** @description Maximum number of items to return. */
+                limit?: number;
+                /** @description Number of items to skip. */
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                /** @description The ID of the segmentation */
+                segmentation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedResponse_SegmentOutput_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    post_segment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The ID of the segmentation */
+                segmentation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SegmentInput"] | components["schemas"]["InsertedSegmentInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    /** @description The path of the new resource */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_segments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The ID of the segmentation */
+                segmentation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SegmentPatchItem"][];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_pagination: {
         parameters: {
             query?: never;
             header?: never;
@@ -3891,18 +9760,63 @@ export interface operations {
                     "application/json": components["schemas"]["PaginationOutput"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    delete_pagination_v2_paginations__pagination_id__delete: {
+    delete_pagination: {
         parameters: {
             query?: never;
             header?: never;
@@ -3921,18 +9835,63 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    get_table_of_contents_v2_table_of_contents__toc_id__get: {
+    get_table_of_contents: {
         parameters: {
             query?: never;
             header?: never;
@@ -3953,18 +9912,72 @@ export interface operations {
                     "application/json": components["schemas"]["TableOfContentsOutput"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    delete_table_of_contents_v2_table_of_contents__toc_id__delete: {
+    delete_table_of_contents: {
         parameters: {
             query?: never;
             header?: never;
@@ -3983,18 +9996,63 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    get_bibliographic_v2_bibliographic__bibliographic_id__get: {
+    get_bibliographic: {
         parameters: {
             query?: never;
             header?: never;
@@ -4015,23 +10073,68 @@ export interface operations {
                     "application/json": components["schemas"]["BibliographicMetadataOutput"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    delete_bibliographic_v2_bibliographic__bibliographic_id__delete: {
+    delete_bibliographic: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                /** @description The ID of the bibliographic metadata */
+                /** @description The ID of the bibliographic annotation */
                 bibliographic_id: string;
             };
             cookie?: never;
@@ -4045,18 +10148,63 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    get_durchen_v2_durchens__durchen_id__get: {
+    get_durchen: {
         parameters: {
             query?: never;
             header?: never;
@@ -4077,23 +10225,68 @@ export interface operations {
                     "application/json": components["schemas"]["NoteOutput"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    delete_durchen_v2_durchens__durchen_id__delete: {
+    delete_durchen: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                /** @description The ID of the durchen note */
+                /** @description The ID of the durchen annotation */
                 durchen_id: string;
             };
             cookie?: never;
@@ -4107,18 +10300,63 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    get_footnote_v2_footnotes__footnote_id__get: {
+    get_footnote: {
         parameters: {
             query?: never;
             header?: never;
@@ -4139,18 +10377,63 @@ export interface operations {
                     "application/json": components["schemas"]["FootnoteOutput"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    delete_footnote_v2_footnotes__footnote_id__delete: {
+    delete_footnote: {
         parameters: {
             query?: never;
             header?: never;
@@ -4169,18 +10452,63 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    get_yigchung_v2_yigchungs__yigchung_id__get: {
+    get_yigchung: {
         parameters: {
             query?: never;
             header?: never;
@@ -4201,18 +10529,63 @@ export interface operations {
                     "application/json": components["schemas"]["MarkOutput"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    delete_yigchung_v2_yigchungs__yigchung_id__delete: {
+    delete_yigchung: {
         parameters: {
             query?: never;
             header?: never;
@@ -4231,18 +10604,128 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    create_application_v2_applications_post: {
+    get_applications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationResponse"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_application: {
         parameters: {
             query?: never;
             header?: never;
@@ -4264,18 +10747,72 @@ export interface operations {
                     "application/json": components["schemas"]["ApplicationResponse"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    delete_application_v2_applications__application_id__delete: {
+    delete_application: {
         parameters: {
             query?: never;
             header?: never;
@@ -4294,29 +10831,83 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    search_content_v2_content_search_get: {
+    search_content: {
         parameters: {
             query: {
-                /** @description Search query */
+                /** @description The text to find. */
                 query: string;
-                /** @description Type of content search */
+                /** @description How to compare the text. */
                 search_type?: "exact" | "similar";
-                /** @description Maximum number of results */
+                /** @description Maximum number of results. */
                 limit?: number;
-                /** @description Filter results to one text */
+                /** @description Only this text. */
                 text_id?: string | null;
-                /** @description Filter results to one edition */
+                /** @description Only this edition. */
                 edition_id?: string | null;
             };
             header?: never;
@@ -4334,38 +10925,161 @@ export interface operations {
                     "application/json": components["schemas"]["ContentSearchResult"][];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    get_related_v2_segments__segment_id__related_get: {
+    search_texts: {
         parameters: {
-            query?: {
-                /** @description Filter related segments by text ID */
-                text_id?: string | null;
-                /** @description Filter related segments by edition ID */
-                edition_id?: string | null;
-                /** @description Filter related segments by text language */
-                language?: components["schemas"]["LanguageFilter"] | null;
-                /** @description Maximum number of items to return */
+            query: {
+                /** @description Only this text. Repeat it to read several. IDs that don't exist are left out. */
+                id?: string[];
+                /** @description Only the text of this edition. Repeat it for several. IDs that don't exist are left out. */
+                edition_id?: string[];
+                /** @description Only texts in this category or in the categories below it. */
+                category_id?: string | null;
+                /** @description Only texts with this tag. Repeat it to find texts with any of several tags. */
+                tag_id?: string[];
+                /** @description Only texts to which this person contributed, in any role. */
+                author_id?: string | null;
+                /** @description Only the text with this BDRC ID. */
+                bdrc?: string | null;
+                /** @description Only the text with this Wikidata ID. */
+                wiki?: string | null;
+                /** @description Only texts with this license. Repeat it to allow several licenses. */
+                license?: components["schemas"]["LicenseType"][];
+                /** @description Only texts in this language. A language includes its variants. */
+                language?: components["schemas"]["LanguageCode"] | null;
+                /** @description Maximum number of items to return. */
                 limit?: number;
-                /** @description Number of items to skip */
+                /** @description Number of items to skip. */
                 offset?: number;
+                /** @description A title, a name, or words of the text. */
+                query: string;
             };
             header?: {
+                /** @description Only return and change the tags of this application. */
                 "X-Application"?: string | null;
             };
-            path: {
-                /** @description The ID of the segment */
-                segment_id: string;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedResponse_TextSearchResult_"];
+                };
             };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_segments_by_id: {
+        parameters: {
+            query: {
+                /** @description Maximum number of items to return. */
+                limit?: number;
+                /** @description Number of items to skip. */
+                offset?: number;
+                /** @description Repeat it to read several segments. */
+                id: string[];
+            };
+            header?: {
+                /** @description Only return and change the tags of this application. */
+                "X-Application"?: string | null;
+            };
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;
@@ -4379,21 +11093,91 @@ export interface operations {
                     "application/json": components["schemas"]["PaginatedResponse_SegmentWithContextOutput_"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    get_segment_content_v2_segments__segment_id__content_get: {
+    get_related_segments: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only segments of this text. */
+                text_id?: string | null;
+                /** @description Only segments of this edition. */
+                edition_id?: string | null;
+                /** @description Only segments of texts in this language. A language includes its variants. */
+                language?: components["schemas"]["LanguageCode"] | null;
+                /** @description Only segments of texts that are related in this way to the text of this segment. */
+                relation?: components["schemas"]["TextRelation"] | null;
+                /** @description Only texts with this license. Repeat it to allow several licenses. */
+                license?: components["schemas"]["LicenseType"][];
+                /** @description Maximum number of items to return. */
+                limit?: number;
+                /** @description Number of items to skip. */
+                offset?: number;
+            };
             header?: {
+                /** @description Only return and change the tags of this application. */
                 "X-Application"?: string | null;
             };
             path: {
@@ -4410,24 +11194,79 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": string;
+                    "application/json": components["schemas"]["PaginatedResponse_RelatedSegmentOutput_"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    tag_segment_v2_segments__segment_id__tags__tag_id__post: {
+    tag_segment: {
         parameters: {
             query?: never;
             header?: {
+                /** @description Only return and change the tags of this application. */
                 "X-Application"?: string | null;
             };
             path: {
@@ -4447,21 +11286,67 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    untag_segment_v2_segments__segment_id__tags__tag_id__delete: {
+    untag_segment: {
         parameters: {
             query?: never;
             header?: {
+                /** @description Only return and change the tags of this application. */
                 "X-Application"?: string | null;
             };
             path: {
@@ -4481,21 +11366,221 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    get_segment_v2_segments__segment_id__get: {
+    align_segment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The ID of the segment */
+                segment_id: string;
+                /** @description The ID of the target segment */
+                target_segment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    unalign_segment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The ID of the segment */
+                segment_id: string;
+                /** @description The ID of the target segment */
+                target_segment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_segment: {
         parameters: {
             query?: never;
             header?: {
+                /** @description Only return and change the tags of this application. */
                 "X-Application"?: string | null;
             };
             path: {
@@ -4515,18 +11600,174 @@ export interface operations {
                     "application/json": components["schemas"]["SegmentWithContextOutput"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    get_audio_v2_audios__audio_id__get: {
+    update_segment: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Only return and change the tags of this application. */
+                "X-Application"?: string | null;
+            };
+            path: {
+                /** @description The ID of the segment */
+                segment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SegmentPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SegmentWithContextOutput"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_audio: {
         parameters: {
             query?: never;
             header?: never;
@@ -4547,18 +11788,63 @@ export interface operations {
                     "application/json": components["schemas"]["AudioOutput"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    delete_audio_v2_audios__audio_id__delete: {
+    delete_audio: {
         parameters: {
             query?: never;
             header?: never;
@@ -4577,18 +11863,72 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    update_audio_v2_audios__audio_id__patch: {
+    update_audio: {
         parameters: {
             query?: never;
             header?: never;
@@ -4613,18 +11953,72 @@ export interface operations {
                     "application/json": components["schemas"]["AudioOutput"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    get_recordings_v2_audios__audio_id__recordings_get: {
+    get_audio_recordings: {
         parameters: {
             query?: never;
             header?: never;
@@ -4645,18 +12039,63 @@ export interface operations {
                     "application/json": components["schemas"]["RecordingOutput"][];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    post_recording_v2_audios__audio_id__recordings_post: {
+    post_recording: {
         parameters: {
             query?: never;
             header?: never;
@@ -4668,31 +12107,87 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "multipart/form-data": components["schemas"]["Body_post_recording_v2_audios__audio_id__recordings_post"];
+                "multipart/form-data": components["schemas"]["Body_post_recording"];
             };
         };
         responses: {
             /** @description Successful Response */
             201: {
                 headers: {
+                    /** @description The path of the new resource */
+                    Location?: string;
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["IdResponse"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    get_recording_v2_recordings__recording_id__get: {
+    get_recording: {
         parameters: {
             query?: never;
             header?: never;
@@ -4713,18 +12208,63 @@ export interface operations {
                     "application/json": components["schemas"]["RecordingOutput"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    delete_recording_v2_recordings__recording_id__delete: {
+    delete_recording: {
         parameters: {
             query?: never;
             header?: never;
@@ -4743,18 +12283,63 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    update_recording_v2_recordings__recording_id__patch: {
+    update_recording: {
         parameters: {
             query?: never;
             header?: never;
@@ -4779,18 +12364,72 @@ export interface operations {
                     "application/json": components["schemas"]["RecordingOutput"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    get_recording_audio_v2_recordings__recording_id__audio_get: {
+    get_recording_audio: {
         parameters: {
             query?: never;
             header?: never;
@@ -4809,18 +12448,63 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    get_recording_audio_url_v2_recordings__recording_id__audio_url_get: {
+    get_recording_content_url: {
         parameters: {
             query?: never;
             header?: never;
@@ -4838,21 +12522,66 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RecordingAudioUrl"];
+                    "application/json": components["schemas"]["PresignedUrlResponse"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    get_recording_cues_v2_recordings__recording_id__cues_get: {
+    get_recording_cues: {
         parameters: {
             query?: never;
             header?: never;
@@ -4873,18 +12602,72 @@ export interface operations {
                     "application/json": components["schemas"]["RecordingCue"][];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    replace_recording_cues_v2_recordings__recording_id__cues_put: {
+    replace_recording_cues: {
         parameters: {
             query?: never;
             header?: never;
@@ -4907,18 +12690,72 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    delete_recording_cues_v2_recordings__recording_id__cues_delete: {
+    delete_recording_cues: {
         parameters: {
             query?: never;
             header?: never;
@@ -4937,75 +12774,58 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Validation Error */
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-        };
-    };
-    set_recording_edition_v2_recordings__recording_id__edition__edition_id__put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description The ID of the recording */
-                recording_id: string;
-                /** @description The ID of the edition to follow */
-                edition_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-        };
-    };
-    delete_recording_edition_v2_recordings__recording_id__edition_delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description The ID of the recording */
-                recording_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
+            /** @description Problem details */
+            default: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };

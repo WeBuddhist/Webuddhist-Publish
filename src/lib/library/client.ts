@@ -1,10 +1,21 @@
-import createClient from "openapi-fetch";
+import createFetchClient from "openapi-fetch";
+import createQueryClient from "openapi-react-query";
+import { apiError } from "../api";
 import type { LibraryPaths } from "./paths";
 
 /**
- * Typed library client for the browser. Requests go through this app's proxy
- * (/api/library/...), which adds the API key and X-Application on the server.
+ * Typed library client for the browser. Requests go through this app's proxy (/api/library/...), which adds the API key
+ * and X-Application on the server. A request that the library refuses throws an ApiError.
  *
- *   const { data, error } = await library.GET("/v2/texts", { params: { query: { limit: 20 } } });
+ *   const { data } = await library.GET("/v2/texts", { params: { query: { limit: 20 } } });
  */
-export const library = createClient<LibraryPaths>({ baseUrl: "/api/library" });
+export const library = createFetchClient<LibraryPaths>({ baseUrl: "/api/library" });
+
+library.use({
+  async onResponse({ response }) {
+    if (!response.ok) throw await apiError(response);
+  },
+});
+
+/** The same client as hooks: `api.useQuery("get", "/v2/texts", { params: { query: { limit: 20 } } })`. */
+export const api = createQueryClient(library);

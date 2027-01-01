@@ -2,12 +2,26 @@
 
 import { unwrap } from "@/lib/api";
 import { library } from "@/lib/library/client";
+import type { components } from "@/lib/library/schema";
 import { displayLocalized } from "@/lib/localized";
 import { useTags } from "@/lib/queries";
 import { SearchPicker, type PickerItem } from "./search-picker";
 import { cx } from "./ui";
 
+type S = components["schemas"];
 type PickerProps = { value: string | null; onChange: (id: string | null) => void };
+
+const personItem = ({ id, name, bdrc }: S["PersonOutput"]): PickerItem => ({
+  id,
+  label: displayLocalized(name),
+  detail: bdrc,
+});
+
+const textItem = ({ id, title, language }: S["TextOutput"]): PickerItem => ({
+  id,
+  label: displayLocalized(title),
+  detail: language,
+});
 
 export function PersonPicker({ value, onChange }: PickerProps) {
   return (
@@ -16,15 +30,13 @@ export function PersonPicker({ value, onChange }: PickerProps) {
       onChange={onChange}
       queryKey="persons"
       placeholder="Search persons by name, or paste an ID…"
-      search={async (q) => {
-        const res = await unwrap(library.GET("/v2/persons", { params: { query: { name: q, limit: 20 } } }));
-        return res.items.map(
-          (p): PickerItem => ({ id: p.id, label: displayLocalized(p.name), detail: p.bdrc ?? undefined }),
-        );
+      search={async (name) => {
+        const page = await unwrap(library.GET("/v2/persons", { params: { query: { name, limit: 20 } } }));
+        return page.items.map(personItem);
       }}
-      resolve={async (id) => {
-        const p = await unwrap(library.GET("/v2/persons/{person_id}", { params: { path: { person_id: id } } }));
-        return { id: p.id, label: displayLocalized(p.name), detail: p.bdrc ?? undefined };
+      resolve={async (person_id) => {
+        const person = await unwrap(library.GET("/v2/persons/{person_id}", { params: { path: { person_id } } }));
+        return personItem(person);
       }}
     />
   );
@@ -37,20 +49,20 @@ export function TextPicker({ value, onChange }: PickerProps) {
       onChange={onChange}
       queryKey="texts"
       placeholder="Search texts by title, or paste an ID…"
-      search={async (q) => {
-        const res = await unwrap(library.GET("/v2/texts", { params: { query: { title: q, limit: 20 } } }));
-        return res.items.map((t): PickerItem => ({ id: t.id, label: displayLocalized(t.title), detail: t.language }));
+      search={async (title) => {
+        const page = await unwrap(library.GET("/v2/texts", { params: { query: { title, limit: 20 } } }));
+        return page.items.map(textItem);
       }}
-      resolve={async (id) => {
-        const t = await unwrap(library.GET("/v2/texts/{text_id}", { params: { path: { text_id: id } } }));
-        return { id: t.id, label: displayLocalized(t.title), detail: t.language };
+      resolve={async (text_id) => {
+        const text = await unwrap(library.GET("/v2/texts/{text_id}", { params: { path: { text_id } } }));
+        return textItem(text);
       }}
     />
   );
 }
 
 /** Toggle tags on and off; `value` is the list of selected tag IDs. */
-export function TagChecklist({ value, onChange }: { value: string[]; onChange: (ids: string[]) => void }) {
+export function TagChecklist({ value, onToggle }: { value: string[]; onToggle: (id: string) => void }) {
   const tags = useTags();
   if (tags.isPending) return <p className="text-sm text-zinc-500">Loading tags…</p>;
   if (!tags.data?.length) return <p className="text-sm text-zinc-500">No tags exist yet.</p>;
@@ -64,10 +76,12 @@ export function TagChecklist({ value, onChange }: { value: string[]; onChange: (
             key={t.id}
             type="button"
             aria-pressed={on}
-            onClick={() => onChange(on ? value.filter((id) => id !== t.id) : [...value, t.id])}
+            onClick={() => onToggle(t.id)}
             className={cx(
               "rounded-full border px-3 py-1 text-sm",
-              on ? "border-zinc-900 bg-zinc-900 text-white" : "border-zinc-300 bg-white text-zinc-700 hover:bg-zinc-100",
+              on
+                ? "border-zinc-900 bg-zinc-900 text-white"
+                : "border-zinc-300 bg-white text-zinc-700 hover:bg-zinc-100",
             )}
           >
             {displayLocalized(t.title)}

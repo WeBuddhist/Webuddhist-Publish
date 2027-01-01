@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useQuery } from "@tanstack/react-query";
-import { unwrap } from "@/lib/api";
-import { library } from "@/lib/library/client";
+import { api } from "@/lib/library/client";
 import type { components } from "@/lib/library/schema";
+import type { Localized } from "@/lib/localized";
+import { useTexts } from "@/lib/queries";
 import { cpSlice } from "@/lib/text-ops";
 import { EditionPicker } from "@/components/edition-picker";
 import { TextPicker } from "@/components/pickers";
@@ -49,31 +49,21 @@ export default function SearchPage() {
     router.replace(`${pathname}?${params}`);
   };
 
-  const results = useQuery({
-    queryKey: ["content-search", search],
-    queryFn: () =>
-      unwrap(
-        library.GET("/v2/content-search", {
-          params: {
-            query: {
-              query: search!.query,
-              search_type: search!.type,
-              limit: search!.limit,
-              text_id: search!.textId,
-              edition_id: search!.editionId,
-            },
-          },
-        }),
-      ),
-    enabled: !!search,
-    staleTime: 60_000,
-  });
+  const searchQuery = {
+    query: search?.query ?? "",
+    search_type: search?.type,
+    limit: search?.limit,
+    text_id: search?.textId,
+    edition_id: search?.editionId,
+  };
+  const results = api.useQuery("get", "/v2/content-search", { params: { query: searchQuery } }, { enabled: !!search });
+  const texts = useTexts([...new Set(results.data?.map((r) => r.text_id))]);
 
   return (
     <>
       <PageHeader
         title="Search content"
-        description="Find where words or passages occur in the library's texts. Exact finds the words as typed; similar finds passages with related meaning."
+        description="Find where words or passages occur in the library's texts. Exact finds the characters as typed; similar finds passages with almost the same words."
       />
       <Card>
         <form
@@ -99,7 +89,7 @@ export default function SearchPage() {
             <Field label="Match">
               <Select className="w-44" value={type} onChange={(e) => setType(e.target.value as SearchType)}>
                 <option value="exact">Exact</option>
-                <option value="similar">Similar meaning</option>
+                <option value="similar">Similar words</option>
               </Select>
             </Field>
             <Field label="Results">
@@ -143,7 +133,11 @@ export default function SearchPage() {
           {!!results.data?.length && (
             <ol className="flex flex-col divide-y divide-zinc-100">
               {results.data.map((r) => (
-                <ResultRow key={`${r.edition_id}-${r.context_span.start}`} result={r} />
+                <ResultRow
+                  key={`${r.edition_id}-${r.context_span.start}`}
+                  result={r}
+                  title={texts.data?.get(r.text_id)?.title}
+                />
               ))}
             </ol>
           )}
@@ -170,11 +164,11 @@ function Context({ result }: { result: Result }) {
   );
 }
 
-function ResultRow({ result }: { result: Result }) {
+function ResultRow({ result, title }: { result: Result; title: Localized | undefined }) {
   return (
     <li className="flex flex-col gap-1 py-3">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-        <TextLink id={result.text_id} />
+        <TextLink id={result.text_id} title={title} />
         <Link href={`/editions/${result.edition_id}`} className="font-mono text-xs text-zinc-500 hover:underline">
           edition {result.edition_id}
         </Link>
@@ -183,7 +177,7 @@ function ResultRow({ result }: { result: Result }) {
         </span>
       </div>
       <p className="text-sm whitespace-pre-wrap text-zinc-800">…<Context result={result} />…</p>
-      {!!result.segment_ids?.length && (
+      {result.segment_ids.length > 0 && (
         <div className="flex flex-wrap gap-2 text-xs">
           {result.segment_ids.map((s) => (
             <Link key={s} href={`/segments/${s}`} className="font-mono text-blue-700 hover:underline">

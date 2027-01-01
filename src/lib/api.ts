@@ -1,50 +1,46 @@
+import type { components } from "./library/schema";
+
+type Problem = components["schemas"]["Problem"];
+
 /** Error from the library API (or the proxy), with a readable message. */
 export class ApiError extends Error {
-  constructor(
-    message: string,
-    readonly status: number,
-    readonly body?: unknown,
-  ) {
+  readonly status: number;
+
+  constructor(message: string, status: number) {
     super(message);
     this.name = "ApiError";
+    this.status = status;
   }
 }
 
-type ValidationItem = { loc?: (string | number)[]; msg?: string };
-
-/** Turns FastAPI / problem+json error bodies into one readable line. */
-export function describeError(body: unknown, status: number): string {
-  if (body && typeof body === "object") {
-    const b = body as { detail?: unknown; title?: unknown; error?: unknown };
-    if (typeof b.error === "string" && b.error) return b.error;
-    if (Array.isArray(b.detail)) {
-      return (b.detail as ValidationItem[])
-        .map((d) => {
-          const where = (d.loc ?? []).filter((p) => p !== "body").join(".");
-          return where ? `${where}: ${d.msg}` : (d.msg ?? "");
-        })
-        .join("; ");
-    }
-    if (typeof b.detail === "string" && b.detail) return b.detail;
-    if (typeof b.title === "string" && b.title) return b.title;
-  }
-  if (typeof body === "string" && body) return body;
-  return `Request failed (${status})`;
+/** The error of a failed response. Each invalid part of the request is named, such as `title/en`. */
+export async function apiError(response: Response): Promise<ApiError> {
+  // A server in front of the library can answer with something else than a Problem.
+  const problem: Partial<Problem> | null = await response.json().catch(() => null);
+  const invalid = problem?.errors?.map(({ pointer, detail }) => {
+    const field = pointer.replace(/^#\/(body|query)\/?/, "");
+    return field ? `${field}: ${detail}` : detail;
+  });
+  const message = invalid?.join("; ") || problem?.detail || problem?.title || `Request failed (${response.status})`;
+  return new ApiError(message, response.status);
 }
 
-type FetchResult<T> = { data?: T; error?: unknown; response: Response };
+/** The data of a request: `const text = await unwrap(library.GET("/v2/texts/{text_id}", …))`. */
+export async function unwrap<T>(request: Promise<{ data?: T }>): Promise<T> {
+  return (await request).data as T;
+}
 
-/**
- * Unwraps an openapi-fetch result: returns the data, or throws ApiError.
- *
- *   const texts = await unwrap(library.GET("/v2/texts"));
- */
-export async function unwrap<T>(request: Promise<FetchResult<T>>): Promise<T> {
-  const { data, error, response } = await request;
-  if (!response.ok) {
-    throw new ApiError(describeError(error, response.status), response.status, error);
+/** Reads all pages of a list. `read` gets the page that starts at `offset`. */
+export async function readAll<T>(
+  limit: number,
+  read: (page: { limit: number; offset: number }) => Promise<{ items: T[]; has_more: boolean }>,
+): Promise<T[]> {
+  const items: T[] = [];
+  for (let offset = 0; ; offset += limit) {
+    const page = await read({ limit, offset });
+    items.push(...page.items);
+    if (!page.has_more) return items;
   }
-  return data as T;
 }
 
 export function errorText(err: unknown): string {

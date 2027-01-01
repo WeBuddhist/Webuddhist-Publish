@@ -1,10 +1,10 @@
 import "server-only";
 
 export type LibraryConfig = {
-  /** Base URL without trailing slash, e.g. https://library-prod.webuddhist.com */
+  /** Base URL without trailing slash, e.g. https://library.webuddhist.com/api */
   url: string;
   apiKey: string;
-  /** X-Application header, used when a request does not send one. */
+  /** X-Application header: the application whose tags and categories the CMS manages. */
   application: string;
 };
 

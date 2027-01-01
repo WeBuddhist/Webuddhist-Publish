@@ -10,13 +10,16 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "gen:api": "openapi-typescript https://library-prod.webuddhist.com/openapi.json -o src/lib/library/schema.d.ts"
+    "test": "node --test",
+    "gen:api": "openapi-typescript https://library.webuddhist.com/api/openapi.json -o src/lib/library/schema.d.ts"
   },
   "dependencies": {
     "@auth0/nextjs-auth0": "^4.34.0",
     "@tanstack/react-query": "^5.108.7",
+    "diff": "^10.0.1",
     "next": "16.5.1",
     "openapi-fetch": "^0.17.0",
+    "openapi-react-query": "^0.5.4",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "server-only": "^0.0.1"

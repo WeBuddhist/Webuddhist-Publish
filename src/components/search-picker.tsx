@@ -2,9 +2,10 @@
 
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useDebounced } from "@/lib/use-debounced";
 import { Button, Input, cx } from "./ui";
 
-export type PickerItem = { id: string; label: string; detail?: string };
+export type PickerItem = { id: string; label: string; detail?: string | null };
 
 /**
  * Pick one record by searching for it, or by pasting its ID.
@@ -32,11 +33,12 @@ export function SearchPicker({
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const term = query.trim();
+  const searchTerm = useDebounced(term);
 
   const results = useQuery({
-    queryKey: ["picker", queryKey, "search", term],
-    queryFn: () => search(term),
-    enabled: open && term.length >= minChars,
+    queryKey: ["picker", queryKey, "search", searchTerm],
+    queryFn: () => search(searchTerm),
+    enabled: open && searchTerm.length >= minChars,
     staleTime: 60_000,
   });
 

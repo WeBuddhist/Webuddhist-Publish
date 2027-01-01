@@ -1,11 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { unwrap } from "@/lib/api";
+import { useMutation } from "@tanstack/react-query";
 import { library } from "@/lib/library/client";
 import type { components } from "@/lib/library/schema";
 import { displayLocalized, type Localized } from "@/lib/localized";
+import { mergePatch } from "@/lib/merge-patch";
 import { useCategories } from "@/lib/queries";
 import { ConfirmDelete } from "@/components/confirm-delete";
 import { LocalizedEditor } from "@/components/localized-editor";
@@ -19,8 +19,6 @@ type Editing = { mode: "create"; parent: Category | null } | { mode: "edit"; cat
 
 export default function CategoriesPage() {
   const [editing, setEditing] = useState<Editing>(null);
-  const queryClient = useQueryClient();
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ["categories"] });
 
   return (
     <>
@@ -34,7 +32,7 @@ export default function CategoriesPage() {
         }
       />
       <Card>
-        <CategoryLevel parentId={null} depth={0} onEdit={setEditing} onChanged={refresh} />
+        <CategoryLevel parentId={null} depth={0} onEdit={setEditing} />
       </Card>
       <Modal
         open={editing !== null}
@@ -47,7 +45,7 @@ export default function CategoriesPage() {
               : "New top-level category"
         }
       >
-        {editing && <CategoryForm editing={editing} onClose={() => setEditing(null)} onSaved={refresh} />}
+        {editing && <CategoryForm editing={editing} onClose={() => setEditing(null)} />}
       </Modal>
     </>
   );
@@ -57,12 +55,10 @@ function CategoryLevel({
   parentId,
   depth,
   onEdit,
-  onChanged,
 }: {
   parentId: string | null;
   depth: number;
   onEdit: (e: Editing) => void;
-  onChanged: () => void;
 }) {
   const categories = useCategories(parentId);
   if (categories.isPending) return <Loading />;
@@ -72,7 +68,7 @@ function CategoryLevel({
   return (
     <ul className={depth > 0 ? "ml-5 border-l border-zinc-200 pl-3" : ""}>
       {categories.data.map((c) => (
-        <CategoryNode key={c.id} category={c} depth={depth} onEdit={onEdit} onChanged={onChanged} />
+        <CategoryNode key={c.id} category={c} depth={depth} onEdit={onEdit} />
       ))}
     </ul>
   );
@@ -82,15 +78,13 @@ function CategoryNode({
   category,
   depth,
   onEdit,
-  onChanged,
 }: {
   category: Category;
   depth: number;
   onEdit: (e: Editing) => void;
-  onChanged: () => void;
 }) {
   const [open, setOpen] = useState(false);
-  const hasChildren = (category.children?.length ?? 0) > 0;
+  const hasChildren = category.children.length > 0;
   const others = Object.entries(category.title).filter(([, v]) => v !== displayLocalized(category.title));
 
   return (
@@ -107,7 +101,7 @@ function CategoryNode({
         </button>
         <span className="font-medium text-zinc-900">{displayLocalized(category.title)}</span>
         {others.length > 0 && <span className="truncate text-sm text-zinc-500">{others.map(([, v]) => v).join(" · ")}</span>}
-        {hasChildren && <span className="text-xs text-zinc-400">{category.children!.length} sub</span>}
+        {hasChildren && <span className="text-xs text-zinc-400">{category.children.length} sub</span>}
         <span className="ml-auto flex shrink-0 items-center gap-1 opacity-60 group-hover:opacity-100">
           <Id value={category.id} />
           <Button size="sm" variant="ghost" onClick={() => onEdit({ mode: "create", parent: category })}>
@@ -119,28 +113,19 @@ function CategoryNode({
           <ConfirmDelete
             what={`the category “${displayLocalized(category.title)}”`}
             onDelete={() =>
-              unwrap(library.DELETE("/v2/categories/{category_id}", { params: { path: { category_id: category.id } } }))
+              library.DELETE("/v2/categories/{category_id}", { params: { path: { category_id: category.id } } })
             }
-            onDone={onChanged}
           >
             <p>The library refuses if this category or any of its subcategories still has texts.</p>
           </ConfirmDelete>
         </span>
       </div>
-      {open && <CategoryLevel parentId={category.id} depth={depth + 1} onEdit={onEdit} onChanged={onChanged} />}
+      {open && <CategoryLevel parentId={category.id} depth={depth + 1} onEdit={onEdit} />}
     </li>
   );
 }
 
-function CategoryForm({
-  editing,
-  onClose,
-  onSaved,
-}: {
-  editing: NonNullable<Editing>;
-  onClose: () => void;
-  onSaved: () => void;
-}) {
+function CategoryForm({ editing, onClose }: { editing: NonNullable<Editing>; onClose: () => void }) {
   const toast = useToast();
   const initial = editing.mode === "edit" ? editing.category : null;
   const [title, setTitle] = useState<Localized | null>(initial?.title ?? null);
@@ -148,23 +133,18 @@ function CategoryForm({
 
   const save = useMutation({
     mutationFn: async () => {
-      if (editing.mode === "edit") {
-        return unwrap(
-          library.PATCH("/v2/categories/{category_id}", {
-            params: { path: { category_id: editing.category.id } },
-            body: { title: title!, ...(description ? { description } : {}) },
-          }),
-        );
+      const details = { title: title!, description };
+      if (editing.mode === "create") {
+        return library.POST("/v2/categories", { body: { ...details, parent_id: editing.parent?.id } });
       }
-      return unwrap(
-        library.POST("/v2/categories", {
-          body: { title: title!, description, parent_id: editing.parent?.id ?? null },
-        }),
-      );
+      const { category } = editing;
+      const body = mergePatch(category, details);
+      if (body) {
+        await library.PATCH("/v2/categories/{category_id}", { params: { path: { category_id: category.id } }, body });
+      }
     },
     onSuccess: () => {
       toast(editing.mode === "edit" ? "Category saved" : "Category created");
-      onSaved();
       onClose();
     },
   });
@@ -180,10 +160,7 @@ function CategoryForm({
       <Field label="Title" required>
         <LocalizedEditor defaultValue={initial?.title} onChange={setTitle} />
       </Field>
-      <Field
-        label="Description"
-        hint={editing.mode === "edit" ? "The library can change a description but not remove it." : undefined}
-      >
+      <Field label="Description">
         <LocalizedEditor defaultValue={initial?.description} onChange={setDescription} multiline />
       </Field>
       <ErrorBox error={save.error} />

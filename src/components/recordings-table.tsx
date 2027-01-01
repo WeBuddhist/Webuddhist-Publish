@@ -38,13 +38,9 @@ export function RecordingsTable({
           <Td className="font-mono text-xs">{formatDuration(r.duration_ms)}</Td>
           {showEdition && (
             <Td>
-              {r.edition_id ? (
-                <Link href={`/editions/${r.edition_id}`} className="font-mono text-xs text-blue-700 hover:underline">
-                  {r.edition_id}
-                </Link>
-              ) : (
-                <span className="text-zinc-400">—</span>
-              )}
+              <Link href={`/editions/${r.edition_id}`} className="font-mono text-xs text-blue-700 hover:underline">
+                {r.edition_id}
+              </Link>
             </Td>
           )}
           <Td>

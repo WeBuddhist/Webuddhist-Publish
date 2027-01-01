@@ -3,49 +3,25 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useParams } from "next/navigation";
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { errorText, unwrap } from "@/lib/api";
-import { library } from "@/lib/library/client";
+import { keepPreviousData } from "@tanstack/react-query";
+import { api, library } from "@/lib/library/client";
 import { displayLocalized } from "@/lib/localized";
-import { useLanguages, useText } from "@/lib/queries";
+import { useLanguages } from "@/lib/queries";
 import { Pager } from "@/components/pager";
-import { TagChecklist } from "@/components/pickers";
+import { QueryTable } from "@/components/query-table";
 import { TextLink } from "@/components/refs";
-import { SegmentText, useSegmentContent } from "@/components/segment-text";
-import { useToast } from "@/components/toast";
-import {
-  Badge,
-  Card,
-  DefinitionList,
-  Empty,
-  ErrorBox,
-  Id,
-  Loading,
-  PageHeader,
-  Select,
-  Table,
-  Td,
-} from "@/components/ui";
+import { TagsCard } from "@/components/tags-card";
+import { Badge, Card, DefinitionList, ErrorBox, Id, Loading, PageHeader, Select, Td } from "@/components/ui";
 
 const RELATED_LIMIT = 20;
 
-function useSegment(id: string) {
-  return useQuery({
-    queryKey: ["segment", id],
-    queryFn: () => unwrap(library.GET("/v2/segments/{segment_id}", { params: { path: { segment_id: id } } })),
-  });
-}
-
 export default function SegmentPage() {
   const { id } = useParams<{ id: string }>();
-  const segment = useSegment(id);
-  const content = useSegmentContent(id);
-  const text = useText(segment.data?.text_id);
+  const segment = api.useQuery("get", "/v2/segments/{segment_id}", { params: { path: { segment_id: id } } });
 
   if (segment.isPending) return <Loading />;
   if (segment.error) return <ErrorBox error={segment.error} />;
   const s = segment.data;
-  const textTitle = text.data ? displayLocalized(text.data.title) : "…";
 
   return (
     <>
@@ -53,27 +29,25 @@ export default function SegmentPage() {
         title={`Segment ${s.reference ?? ""}`.trim()}
         breadcrumbs={[
           { label: "Texts", href: "/texts" },
-          { label: textTitle, href: `/texts/${s.text_id}` },
+          { label: displayLocalized(s.title), href: `/texts/${s.text_id}` },
           { label: "Edition", href: `/editions/${s.edition_id}/segments` },
           { label: "Segment" },
         ]}
       />
       <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
         <Card title="Text">
-          {content.isPending && <Loading />}
-          <ErrorBox error={content.error} />
-          {content.data !== undefined && <p className="text-lg leading-relaxed whitespace-pre-wrap">{content.data}</p>}
+          <p className="text-lg leading-relaxed whitespace-pre-wrap">{s.text_lines.join("")}</p>
         </Card>
         <div className="flex flex-col gap-6">
           <Card title="Details">
             <DefinitionList
               items={[
                 ["ID", <Id key="id" value={s.id} />],
-                ["Type", <Badge key="t">{s.type ?? "paragraph"}</Badge>],
+                ["Type", <Badge key="t">{s.type}</Badge>],
                 ["Reference", s.reference],
                 ["Span", `${s.lines[0].start}–${s.lines.at(-1)!.end}`],
                 ["Lines", s.lines.length],
-                ["Text", <TextLink key="x" id={s.text_id} />],
+                ["Text", <TextLink key="x" id={s.text_id} title={s.title} />],
                 [
                   "Edition",
                   <Link key="e" href={`/editions/${s.edition_id}`} className="text-blue-700 hover:underline">
@@ -83,7 +57,17 @@ export default function SegmentPage() {
               ]}
             />
           </Card>
-          <SegmentTags segmentId={id} tagIds={s.tag_ids ?? []} />
+          <TagsCard
+            tagIds={s.tag_ids}
+            onAdd={(tag_id) =>
+              library.PUT("/v2/segments/{segment_id}/tags/{tag_id}", { params: { path: { segment_id: id, tag_id } } })
+            }
+            onRemove={(tag_id) =>
+              library.DELETE("/v2/segments/{segment_id}/tags/{tag_id}", {
+                params: { path: { segment_id: id, tag_id } },
+              })
+            }
+          />
         </div>
       </div>
       <div className="mt-6">
@@ -93,46 +77,17 @@ export default function SegmentPage() {
   );
 }
 
-function SegmentTags({ segmentId, tagIds }: { segmentId: string; tagIds: string[] }) {
-  const queryClient = useQueryClient();
-  const toast = useToast();
-  const toggle = useMutation({
-    mutationFn: async (next: string[]) => {
-      for (const tag_id of next.filter((t) => !tagIds.includes(t))) {
-        await unwrap(
-          library.POST("/v2/segments/{segment_id}/tags/{tag_id}", { params: { path: { segment_id: segmentId, tag_id } } }),
-        );
-      }
-      for (const tag_id of tagIds.filter((t) => !next.includes(t))) {
-        await unwrap(
-          library.DELETE("/v2/segments/{segment_id}/tags/{tag_id}", {
-            params: { path: { segment_id: segmentId, tag_id } },
-          }),
-        );
-      }
-    },
-    onSuccess: () => toast("Tags updated"),
-    onError: (err) => toast(errorText(err), "error"),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: ["segment", segmentId] }),
-  });
-  return (
-    <Card title="Tags" actions={toggle.isPending ? <span className="text-xs text-zinc-500">Saving…</span> : null}>
-      <TagChecklist value={tagIds} onChange={(next) => toggle.mutate(next)} />
-    </Card>
-  );
-}
-
 function RelatedSegments({ segmentId }: { segmentId: string }) {
   const languages = useLanguages();
   const [language, setLanguage] = useState("");
   const [offset, setOffset] = useState(0);
   const query = { language: language || undefined, limit: RELATED_LIMIT, offset };
-  const related = useQuery({
-    queryKey: ["segment", segmentId, "related", query],
-    queryFn: () =>
-      unwrap(library.GET("/v2/segments/{segment_id}/related", { params: { path: { segment_id: segmentId }, query } })),
-    placeholderData: keepPreviousData,
-  });
+  const related = api.useQuery(
+    "get",
+    "/v2/segments/{segment_id}/related",
+    { params: { path: { segment_id: segmentId }, query } },
+    { placeholderData: keepPreviousData },
+  );
 
   return (
     <Card
@@ -155,41 +110,31 @@ function RelatedSegments({ segmentId }: { segmentId: string }) {
         </Select>
       }
     >
-      <p className="mb-3 text-sm text-zinc-600">
-        Segments in other editions linked to this one through alignments.
-      </p>
-      {related.isPending && <Loading />}
-      <ErrorBox error={related.error} />
-      {related.data?.items.length === 0 && <Empty>No related segments.</Empty>}
-      {!!related.data?.items.length && (
-        <Table head={["Text", "Ref.", "Content", ""]}>
-          {related.data.items.map((r) => (
-            <tr key={r.id}>
-              <Td className="max-w-48">
-                <TextLink id={r.text_id} />
-              </Td>
-              <Td className="font-mono text-xs">{r.reference}</Td>
-              <Td className="max-w-xl">
-                <SegmentText id={r.id} />
-              </Td>
-              <Td className="text-right">
-                <Link href={`/segments/${r.id}`} className="text-sm text-blue-700 hover:underline">
-                  Open
-                </Link>
-              </Td>
-            </tr>
-          ))}
-        </Table>
-      )}
-      {related.data && (
-        <Pager
-          offset={offset}
-          limit={RELATED_LIMIT}
-          count={related.data.items.length}
-          hasMore={related.data.has_more}
-          onChange={setOffset}
-        />
-      )}
+      <p className="mb-3 text-sm text-zinc-600">Segments in other editions linked to this one through alignments.</p>
+      <QueryTable
+        query={related}
+        items={related.data?.items}
+        head={["Text", "Ref.", "Content", ""]}
+        empty="No related segments."
+      >
+        {(r) => (
+          <tr key={r.id}>
+            <Td className="max-w-48">
+              <TextLink id={r.text_id} title={r.title} />
+            </Td>
+            <Td className="font-mono text-xs">{r.reference}</Td>
+            <Td className="max-w-xl">
+              <span className="line-clamp-3 whitespace-pre-wrap">{r.text_lines.join("")}</span>
+            </Td>
+            <Td className="text-right">
+              <Link href={`/segments/${r.id}`} className="text-sm text-blue-700 hover:underline">
+                Open
+              </Link>
+            </Td>
+          </tr>
+        )}
+      </QueryTable>
+      <Pager page={related.data} offset={offset} limit={RELATED_LIMIT} onChange={setOffset} />
     </Card>
   );
 }
