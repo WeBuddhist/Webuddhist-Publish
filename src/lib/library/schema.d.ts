@@ -13,7 +13,7 @@ export interface paths {
         };
         /**
          * Health Check
-         * @description Health check endpoint; also tells which release this environment runs.
+         * @description Check that the API runs and reaches its database. Also tells which release this environment runs.
          */
         get: operations["health_check"];
         put?: never;
@@ -335,7 +335,7 @@ export interface paths {
         head?: never;
         /**
          * Update Edition
-         * @description Change what describes an edition. Only the fields and languages in the request change, and `null` removes one.
+         * @description Change what describes an edition. Only the fields in the request change, and `null` removes one.
          *
          *     Its `type`, `excerpt_of` and `transliteration_of` can't change.
          */
@@ -381,28 +381,6 @@ export interface paths {
          *     would be deleted.
          */
         patch: operations["patch_content"];
-        trace?: never;
-    };
-    "/v2/editions/{edition_id}/content/url": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Content Url
-         * @description Get a link to download the whole text from storage, as plain text in UTF-8.
-         *
-         *     The link keeps returning the same text after an edit. An excerpt edition has no such file and returns `409`.
-         */
-        get: operations["get_content_url"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
         trace?: never;
     };
     "/v2/editions/{edition_id}/segmentations": {
@@ -884,7 +862,8 @@ export interface paths {
          * Replace Segmentation Pair Alignments
          * @description Replace all alignments from one segmentation to another one of a different edition.
          *
-         *     If a `reference` doesn't exist, nothing changes.
+         *     A translation or commentary is the source, and the text it belongs to is the target. If a `reference` doesn't
+         *     exist, nothing changes.
          */
         put: operations["replace_segmentation_pair_alignments"];
         post?: never;
@@ -1280,7 +1259,8 @@ export interface paths {
          * Align Segment
          * @description Align this segment, as the source, with a segment of another edition.
          *
-         *     Its other alignments stay. Adding the same one again changes nothing.
+         *     A translation or commentary is the source, and the text it belongs to is the target. The other alignments of the
+         *     segment stay. Adding the same one again changes nothing.
          */
         put: operations["align_segment"];
         post?: never;
@@ -1647,7 +1627,7 @@ export interface components {
          * @description What the text in the span is.
          * @enum {string}
          */
-        BibliographyType: "colophon" | "incipit" | "alt_incipit" | "alt_title" | "person" | "title" | "author";
+        BibliographyType: "colophon" | "incipit" | "alt_title" | "person" | "title" | "author";
         /** Body_post_recording */
         Body_post_recording: {
             /**
@@ -1809,11 +1789,6 @@ export interface components {
              * @description ID in the BDRC library. Two texts, persons or editions can't share one.
              */
             bdrc?: string | null;
-            /**
-             * Wiki
-             * @description ID in Wikidata. Two texts, persons or editions can't share one.
-             */
-            wiki?: string | null;
             type: components["schemas"]["EditionType"];
             phonetics_for?: components["schemas"]["LanguageCode"] | null;
             /**
@@ -1828,18 +1803,6 @@ export interface components {
              * @example Derge Kangyur
              */
             source?: string | null;
-            /**
-             * Colophon
-             * @description Text of the colophon.
-             */
-            colophon?: string | null;
-            /** @description Title at the start of the text. */
-            incipit_title?: components["schemas"]["LocalizedString"] | null;
-            /**
-             * Alt Incipit Titles
-             * @description Other incipit titles. They need an `incipit_title`.
-             */
-            alt_incipit_titles?: components["schemas"]["LocalizedString"][];
         };
         /** EditionOutput */
         EditionOutput: {
@@ -1848,11 +1811,6 @@ export interface components {
              * @description ID in the BDRC library. Two texts, persons or editions can't share one.
              */
             bdrc: string | null;
-            /**
-             * Wiki
-             * @description ID in Wikidata. Two texts, persons or editions can't share one.
-             */
-            wiki: string | null;
             type: components["schemas"]["EditionType"];
             phonetics_for: components["schemas"]["LanguageCode"] | null;
             /**
@@ -1867,18 +1825,6 @@ export interface components {
              * @example Derge Kangyur
              */
             source: string | null;
-            /**
-             * Colophon
-             * @description Text of the colophon.
-             */
-            colophon: string | null;
-            /** @description Title at the start of the text. */
-            incipit_title: components["schemas"]["LocalizedString"] | null;
-            /**
-             * Alt Incipit Titles
-             * @description Other incipit titles. They need an `incipit_title`.
-             */
-            alt_incipit_titles: components["schemas"]["LocalizedString"][];
             /** Id */
             id: string;
             /** Text Id */
@@ -1896,11 +1842,6 @@ export interface components {
              * @description ID in the BDRC library. Two texts, persons or editions can't share one.
              */
             bdrc?: string | null;
-            /**
-             * Wiki
-             * @description ID in Wikidata. Two texts, persons or editions can't share one.
-             */
-            wiki?: string | null;
             /** @description Only for a transliteration: the language of its readers, such as `en`, or `zh-Hant` to name the script too. */
             phonetics_for?: components["schemas"]["LanguageCode"];
             /**
@@ -1915,17 +1856,6 @@ export interface components {
              * @example Derge Kangyur
              */
             source?: string | null;
-            /**
-             * Colophon
-             * @description Text of the colophon.
-             */
-            colophon?: string | null;
-            incipit_title?: components["schemas"]["LocalizedPatch"] | null;
-            /**
-             * Alt Incipit Titles
-             * @description Other incipit titles. They need an `incipit_title`.
-             */
-            alt_incipit_titles?: components["schemas"]["LocalizedString"][];
         };
         /** EditionRequestModel */
         EditionRequestModel: {
@@ -2584,8 +2514,7 @@ export interface components {
          *       "name": {
          *         "bo": "ཙོང་ཁ་པ།",
          *         "en": "Tsongkhapa"
-         *       },
-         *       "wiki": "Q234330"
+         *       }
          *     }
          */
         PersonInput: {
@@ -2594,11 +2523,6 @@ export interface components {
              * @description ID in the BDRC library. Two texts, persons or editions can't share one.
              */
             bdrc?: string | null;
-            /**
-             * Wiki
-             * @description ID in Wikidata. Two texts, persons or editions can't share one.
-             */
-            wiki?: string | null;
             name: components["schemas"]["LocalizedString"];
             /**
              * Alt Names
@@ -2620,8 +2544,7 @@ export interface components {
          *       "name": {
          *         "bo": "ཙོང་ཁ་པ།",
          *         "en": "Tsongkhapa"
-         *       },
-         *       "wiki": "Q234330"
+         *       }
          *     }
          */
         PersonOutput: {
@@ -2630,11 +2553,6 @@ export interface components {
              * @description ID in the BDRC library. Two texts, persons or editions can't share one.
              */
             bdrc: string | null;
-            /**
-             * Wiki
-             * @description ID in Wikidata. Two texts, persons or editions can't share one.
-             */
-            wiki: string | null;
             name: components["schemas"]["LocalizedString"];
             /**
              * Alt Names
@@ -2658,11 +2576,6 @@ export interface components {
              * @description ID in the BDRC library. Two texts, persons or editions can't share one.
              */
             bdrc?: string | null;
-            /**
-             * Wiki
-             * @description ID in Wikidata. Two texts, persons or editions can't share one.
-             */
-            wiki?: string | null;
             name?: components["schemas"]["LocalizedPatch"];
             /**
              * Alt Names
@@ -2835,11 +2748,6 @@ export interface components {
              * @description ID in the BDRC library. Two texts, persons or editions can't share one.
              */
             bdrc: string | null;
-            /**
-             * Wiki
-             * @description ID in Wikidata. Two texts, persons or editions can't share one.
-             */
-            wiki: string | null;
             /**
              * Date
              * @description When it was written or performed, in any format.
@@ -3151,8 +3059,8 @@ export interface components {
          * @description A chapter or a smaller section. A heading without text of its own has an empty span.
          */
         TableOfContentsSectionInput: {
+            /** @description Only in the language of the text. */
             title: components["schemas"]["LocalizedString"];
-            summary?: components["schemas"]["LocalizedString"] | null;
             span: components["schemas"]["Span"];
             /**
              * Subsections
@@ -3165,7 +3073,6 @@ export interface components {
             /** Id */
             id: string;
             title: components["schemas"]["LocalizedString"];
-            summary: components["schemas"]["LocalizedString"] | null;
             span: components["schemas"]["Span"];
             /**
              * Segment Id
@@ -3202,11 +3109,6 @@ export interface components {
              * @description ID in the BDRC library. Two texts, persons or editions can't share one.
              */
             bdrc?: string | null;
-            /**
-             * Wiki
-             * @description ID in Wikidata. Two texts, persons or editions can't share one.
-             */
-            wiki?: string | null;
             /**
              * Date
              * @description When it was written or performed, in any format.
@@ -3306,11 +3208,6 @@ export interface components {
              */
             bdrc: string | null;
             /**
-             * Wiki
-             * @description ID in Wikidata. Two texts, persons or editions can't share one.
-             */
-            wiki: string | null;
-            /**
              * Date
              * @description When it was written or performed, in any format.
              */
@@ -3396,11 +3293,6 @@ export interface components {
              */
             bdrc?: string | null;
             /**
-             * Wiki
-             * @description ID in Wikidata. Two texts, persons or editions can't share one.
-             */
-            wiki?: string | null;
-            /**
              * Date
              * @description When it was written or performed, in any format.
              */
@@ -3446,11 +3338,6 @@ export interface components {
              * @description ID in the BDRC library. Two texts, persons or editions can't share one.
              */
             bdrc: string | null;
-            /**
-             * Wiki
-             * @description ID in Wikidata. Two texts, persons or editions can't share one.
-             */
-            wiki: string | null;
             /**
              * Date
              * @description When it was written or performed, in any format.
@@ -3678,6 +3565,15 @@ export interface operations {
                     };
                 };
             };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     get_texts: {
@@ -3695,8 +3591,6 @@ export interface operations {
                 author_id?: string | null;
                 /** @description Only the text with this BDRC ID. */
                 bdrc?: string | null;
-                /** @description Only the text with this Wikidata ID. */
-                wiki?: string | null;
                 /** @description Only texts with this license. Repeat it to allow several licenses. */
                 license?: components["schemas"]["LicenseType"][];
                 /** @description Only texts in this language. A language includes its variants. */
@@ -3880,8 +3774,6 @@ export interface operations {
                 author_id?: string | null;
                 /** @description Only the text with this BDRC ID. */
                 bdrc?: string | null;
-                /** @description Only the text with this Wikidata ID. */
-                wiki?: string | null;
                 /** @description Only texts with this license. Repeat it to allow several licenses. */
                 license?: components["schemas"]["LicenseType"][];
             };
@@ -3962,8 +3854,6 @@ export interface operations {
                 author_id?: string | null;
                 /** @description Only the text with this BDRC ID. */
                 bdrc?: string | null;
-                /** @description Only the text with this Wikidata ID. */
-                wiki?: string | null;
                 /** @description Only texts with this license. Repeat it to allow several licenses. */
                 license?: components["schemas"]["LicenseType"][];
             };
@@ -5555,92 +5445,6 @@ export interface operations {
             };
             /** @description Content Too Large */
             413: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Unprocessable Content */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Problem details */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    get_content_url: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description The ID of the edition */
-                edition_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PresignedUrlResponse"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Conflict */
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7508,8 +7312,6 @@ export interface operations {
                 name?: string | null;
                 /** @description Only the person with this BDRC ID. */
                 bdrc?: string | null;
-                /** @description Only the person with this Wikidata ID. */
-                wiki?: string | null;
                 /** @description Maximum number of items to return. */
                 limit?: number;
                 /** @description Number of items to skip. */
@@ -10988,8 +10790,6 @@ export interface operations {
                 author_id?: string | null;
                 /** @description Only the text with this BDRC ID. */
                 bdrc?: string | null;
-                /** @description Only the text with this Wikidata ID. */
-                wiki?: string | null;
                 /** @description Only texts with this license. Repeat it to allow several licenses. */
                 license?: components["schemas"]["LicenseType"][];
                 /** @description Only texts in this language. A language includes its variants. */
