@@ -8,7 +8,6 @@ import type { components } from "@/lib/library/schema";
 import type { Localized } from "@/lib/localized";
 import { useTexts } from "@/lib/queries";
 import { cpSlice } from "@/lib/text-ops";
-import { MIN_CHARACTERS } from "@/lib/use-search-term";
 import { EditionPicker } from "@/components/edition-picker";
 import { TextPicker } from "@/components/pickers";
 import { TextLink } from "@/components/refs";
@@ -20,8 +19,8 @@ type Search = { query: string; type: SearchType; limit: number; textId: string |
 
 /** The search lives in the URL (?q=…&type=…), so results can be shared and survive a reload. */
 function readSearch(params: URLSearchParams): Search | null {
-  const query = params.get("q")?.trim() ?? "";
-  if (query.length < MIN_CHARACTERS) return null;
+  const query = params.get("q")?.trim();
+  if (!query) return null;
   return {
     query,
     type: params.get("type") === "similar" ? "similar" : "exact",
@@ -83,11 +82,7 @@ export default function SearchPage() {
           <div className="flex flex-wrap items-end gap-3">
             <div className="min-w-72 flex-1">
               <Field label="Search for">
-                <Input
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Words or a passage (2+ letters)…"
-                />
+                <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Words or a passage…" />
               </Field>
             </div>
             <Field label="Match">
@@ -112,7 +107,7 @@ export default function SearchPage() {
                 <option value="edition">One edition</option>
               </Select>
             </Field>
-            <Button type="submit" variant="primary" disabled={query.trim().length < MIN_CHARACTERS}>
+            <Button type="submit" variant="primary" disabled={!query.trim()}>
               Search
             </Button>
           </div>
