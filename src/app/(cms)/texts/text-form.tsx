@@ -44,7 +44,6 @@ export function TextForm({ text }: { text?: Text }) {
   const [license, setLicense] = useState<S["LicenseType"]>(text?.license ?? "unknown");
   const [date, setDate] = useState(text?.date ?? "");
   const [bdrc, setBdrc] = useState(text?.bdrc ?? "");
-  const [wiki, setWiki] = useState(text?.wiki ?? "");
   const [contributions, setContributions] = useState<ContributionInput[]>(initialContributions);
   const [tagIds, setTagIds] = useState<string[]>(text?.tag_ids ?? []);
   // Relations can only be set when the text is created.
@@ -61,7 +60,6 @@ export function TextForm({ text }: { text?: Text }) {
         license,
         date: date.trim() || null,
         bdrc: bdrc.trim() || null,
-        wiki: wiki.trim() || null,
         contributions,
         tag_ids: tagIds,
       };
@@ -154,12 +152,8 @@ export function TextForm({ text }: { text?: Text }) {
           <Field label="Date" hint="Free text, e.g. 11th century">
             <Input value={date} onChange={(e) => setDate(e.target.value)} />
           </Field>
-          <div />
           <Field label="BDRC ID" hint="e.g. WA0RT0010">
             <Input value={bdrc} onChange={(e) => setBdrc(e.target.value)} />
-          </Field>
-          <Field label="Wikidata ID">
-            <Input value={wiki} onChange={(e) => setWiki(e.target.value)} />
           </Field>
         </div>
       </Card>

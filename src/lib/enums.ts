@@ -44,5 +44,4 @@ export const BIBLIOGRAPHY_TYPES: S["BibliographyType"][] = [
   "person",
   "colophon",
   "incipit",
-  "alt_incipit",
 ];

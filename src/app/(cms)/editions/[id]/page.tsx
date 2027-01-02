@@ -3,7 +3,7 @@
 import { useDeferredValue, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import { useMutation } from "@tanstack/react-query";
-import { errorText, unwrap } from "@/lib/api";
+import { unwrap } from "@/lib/api";
 import { library } from "@/lib/library/client";
 import { useEdition, useEditionContent, useText } from "@/lib/queries";
 import { applyOperation, contentOperations, cpLength } from "@/lib/text-ops";
@@ -29,19 +29,7 @@ export default function EditionOverviewPage() {
               ["Text", <TextLink key="t" id={e.text_id} title={text.data?.title} />],
               ["Type", e.type],
               ["Source", e.source],
-              [
-                "Incipit title",
-                e.incipit_title ? Object.entries(e.incipit_title).map(([l, v]) => `${v} (${l})`).join(" · ") : null,
-              ],
-              [
-                "Alt. incipit titles",
-                e.alt_incipit_titles.length
-                  ? e.alt_incipit_titles.map((t) => Object.values(t).join(" · ")).join(" / ")
-                  : null,
-              ],
-              ["Colophon", e.colophon ? <span className="whitespace-pre-line">{e.colophon}</span> : null],
               ["BDRC", e.bdrc],
-              ["Wikidata", e.wiki],
               [
                 "Excerpt of",
                 e.excerpt_of && (
@@ -64,7 +52,7 @@ export default function EditionOverviewPage() {
         </Card>
         <Card title="Actions" className="lg:w-64">
           <div className="flex flex-col items-start gap-2">
-            {!e.excerpt_of && <DownloadButton editionId={id} />}
+            <OpenContentButton editionId={id} />
             <ConfirmDelete
               size="md"
               label="Delete edition"
@@ -91,17 +79,11 @@ export default function EditionOverviewPage() {
   );
 }
 
-function DownloadButton({ editionId }: { editionId: string }) {
-  const toast = useToast();
-  const open = useMutation({
-    mutationFn: () =>
-      unwrap(library.GET("/v2/editions/{edition_id}/content/url", { params: { path: { edition_id: editionId } } })),
-    onSuccess: ({ url }) => window.open(url, "_blank", "noopener"),
-    onError: (err) => toast(errorText(err), "error"),
-    meta: { readOnly: true },
-  });
+function OpenContentButton({ editionId }: { editionId: string }) {
+  const { data } = useEditionContent(editionId);
+  const open = () => window.open(URL.createObjectURL(new Blob([data!], { type: "text/plain;charset=utf-8" })));
   return (
-    <Button disabled={open.isPending} onClick={() => open.mutate()}>
+    <Button disabled={!data} onClick={open}>
       Open content file
     </Button>
   );

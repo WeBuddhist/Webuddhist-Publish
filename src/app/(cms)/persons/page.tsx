@@ -74,7 +74,7 @@ export default function PersonsPage() {
         <QueryTable
           query={persons}
           items={persons.data?.items}
-          head={["Name", "Other names", "BDRC", "Wiki", "ID", ""]}
+          head={["Name", "Other names", "BDRC", "ID", ""]}
           empty="No persons found."
         >
           {(p) => (
@@ -87,7 +87,6 @@ export default function PersonsPage() {
                 ].join(" · ")}
               </Td>
               <Td className="font-mono text-xs">{p.bdrc}</Td>
-              <Td className="font-mono text-xs">{p.wiki}</Td>
               <Td>
                 <Id value={p.id} />
               </Td>
@@ -124,11 +123,10 @@ function PersonForm({ person, onClose }: { person: Person | null; onClose: () =>
   const [name, setName] = useState<Localized | null>(person?.name ?? null);
   const [altNames, setAltNames] = useState<Localized[]>(person?.alt_names ?? []);
   const [bdrc, setBdrc] = useState(person?.bdrc ?? "");
-  const [wiki, setWiki] = useState(person?.wiki ?? "");
 
   const save = useMutation({
     mutationFn: async () => {
-      const details = { name: name!, alt_names: altNames, bdrc: bdrc.trim() || null, wiki: wiki.trim() || null };
+      const details = { name: name!, alt_names: altNames, bdrc: bdrc.trim() || null };
       if (!person) return library.POST("/v2/persons", { body: details });
       const body = mergePatch(person, details);
       if (body) {
@@ -155,14 +153,9 @@ function PersonForm({ person, onClose }: { person: Person | null; onClose: () =>
       <Field label="Alternative names">
         <LocalizedListEditor defaultValue={person?.alt_names} onChange={setAltNames} addLabel="+ Add alternative name" />
       </Field>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="BDRC ID" hint="e.g. P64">
-          <Input value={bdrc} onChange={(e) => setBdrc(e.target.value)} />
-        </Field>
-        <Field label="Wikidata ID" hint="e.g. Q123">
-          <Input value={wiki} onChange={(e) => setWiki(e.target.value)} />
-        </Field>
-      </div>
+      <Field label="BDRC ID" hint="e.g. P64">
+        <Input value={bdrc} onChange={(e) => setBdrc(e.target.value)} />
+      </Field>
       <ErrorBox error={save.error} />
       <FormActions
         onCancel={onClose}

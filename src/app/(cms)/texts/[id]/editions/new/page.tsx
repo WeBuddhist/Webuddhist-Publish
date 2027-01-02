@@ -7,12 +7,10 @@ import { unwrap } from "@/lib/api";
 import { EDITION_TYPES } from "@/lib/enums";
 import { library } from "@/lib/library/client";
 import type { components } from "@/lib/library/schema";
-import { displayLocalized, type Localized } from "@/lib/localized";
+import { displayLocalized } from "@/lib/localized";
 import { useText } from "@/lib/queries";
 import { cpLength, generateSegments, singlePagePagination } from "@/lib/text-ops";
 import { JsonField } from "@/components/json-field";
-import { LocalizedEditor } from "@/components/localized-editor";
-import { LocalizedListEditor } from "@/components/localized-list-editor";
 import { useToast } from "@/components/toast";
 import { Card, ErrorBox, Field, FormActions, Input, PageHeader, Select, Textarea } from "@/components/ui";
 
@@ -34,11 +32,7 @@ export default function NewEditionPage() {
 
   const [type, setType] = useState<EditionType>("critical");
   const [source, setSource] = useState("");
-  const [colophon, setColophon] = useState("");
   const [bdrc, setBdrc] = useState("");
-  const [wiki, setWiki] = useState("");
-  const [incipit, setIncipit] = useState<Localized | null>(null);
-  const [altIncipits, setAltIncipits] = useState<Localized[]>([]);
   const [content, setContent] = useState("");
   const [segChoice, setSegChoice] = useState<SegmentChoice>("paragraph");
   const [segJson, setSegJson] = useState("");
@@ -67,18 +61,13 @@ export default function NewEditionPage() {
   if (paginationRequired && pageChoice === "none") problems.push("Diplomatic editions need a pagination.");
   if (type === "diplomatic" && !bdrc.trim()) problems.push("Diplomatic editions need a BDRC ID.");
   if (type === "critical" && bdrc.trim()) problems.push("Critical editions take no BDRC ID.");
-  if (altIncipits.length && !incipit) problems.push("Alternative incipit titles need an incipit title.");
 
   const create = useMutation({
     mutationFn: async () => {
       const metadata: S["EditionInput"] = {
         type,
         source: source.trim() || null,
-        colophon: colophon.trim() || null,
         bdrc: bdrc.trim() || null,
-        wiki: wiki.trim() || null,
-        incipit_title: incipit,
-        alt_incipit_titles: altIncipits,
       };
       const body: S["EditionRequestModel"] = { metadata };
 
@@ -138,24 +127,6 @@ export default function NewEditionPage() {
             <Field label="BDRC ID" required={type === "diplomatic"}>
               <Input value={bdrc} onChange={(e) => setBdrc(e.target.value)} />
             </Field>
-            <Field label="Wikidata ID">
-              <Input value={wiki} onChange={(e) => setWiki(e.target.value)} />
-            </Field>
-            <div className="sm:col-span-2">
-              <Field label="Incipit title">
-                <LocalizedEditor onChange={setIncipit} />
-              </Field>
-            </div>
-            <div className="sm:col-span-2">
-              <Field label="Alternative incipit titles">
-                <LocalizedListEditor onChange={setAltIncipits} addLabel="+ Add alternative incipit title" />
-              </Field>
-            </div>
-            <div className="sm:col-span-2">
-              <Field label="Colophon">
-                <Textarea value={colophon} onChange={(e) => setColophon(e.target.value)} className="min-h-16" />
-              </Field>
-            </div>
           </div>
         </Card>
 

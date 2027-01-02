@@ -9,7 +9,7 @@ import { BIBLIOGRAPHY_TYPES } from "@/lib/enums";
 import { api, library } from "@/lib/library/client";
 import type { components } from "@/lib/library/schema";
 import { displayLocalized } from "@/lib/localized";
-import { useEdition, useEditionContent } from "@/lib/queries";
+import { useEdition, useEditionContent, useText } from "@/lib/queries";
 import { singlePagePagination } from "@/lib/text-ops";
 import { ConfirmDelete } from "@/components/confirm-delete";
 import { JsonField } from "@/components/json-field";
@@ -312,10 +312,10 @@ function PaginationForm({ ctx, close }: { ctx: Ctx; close: () => void }) {
 
 /* ------------------------------- Table of contents ------------------------------ */
 
-const TOC_EXAMPLE = `{
+const tocExample = (language: string) => `{
   "sections": [
     {
-      "title": { "en": "Chapter 1" },
+      "title": { "${language}": "Chapter 1" },
       "span": { "start": 0, "end": 100 },
       "subsections": []
     }
@@ -324,6 +324,7 @@ const TOC_EXAMPLE = `{
 
 function TocCard({ ctx }: { ctx: Ctx }) {
   const editable = useEditable();
+  const language = useText(useEdition(ctx.editionId).data?.text_id).data?.language;
   const tocs = api.useQuery("get", "/v2/editions/{edition_id}/table-of-contents", path(ctx.editionId));
   return (
     <AnnotationCard
@@ -331,7 +332,7 @@ function TocCard({ ctx }: { ctx: Ctx }) {
       help="Chapters and sections, each with a title and a span; sections can be nested."
       count={tocs.data?.length}
       addLabel="+ Add table of contents"
-      form={(close) => <TocForm ctx={ctx} close={close} />}
+      form={language ? (close) => <TocForm ctx={ctx} language={language} close={close} /> : undefined}
     >
       {tocs.isPending && <Loading />}
       <ErrorBox error={tocs.error} />
@@ -372,8 +373,8 @@ function TocSections({ sections }: { sections: S["TableOfContentsSectionOutput"]
   );
 }
 
-function TocForm({ ctx, close }: { ctx: Ctx; close: () => void }) {
-  const [json, setJson] = useState(TOC_EXAMPLE);
+function TocForm({ ctx, language, close }: { ctx: Ctx; language: string; close: () => void }) {
+  const [json, setJson] = useState(() => tocExample(language));
   return (
     <AnnotationForm
       close={close}
@@ -382,7 +383,7 @@ function TocForm({ ctx, close }: { ctx: Ctx; close: () => void }) {
         library.POST("/v2/editions/{edition_id}/table-of-contents", { ...path(ctx.editionId), body: JSON.parse(json) })
       }
     >
-      <Field label="Table of contents JSON" hint="Titles are language → text maps; spans are character positions.">
+      <Field label="Table of contents JSON" hint="A title has one language, the one of the text. Spans are character positions.">
         <JsonField value={json} onChange={setJson} rows={16} />
       </Field>
     </AnnotationForm>

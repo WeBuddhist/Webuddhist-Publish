@@ -37,7 +37,7 @@ Open http://localhost:3000. The health check is at http://localhost:3000/api/hea
 | Name | Description |
 |------|-------------|
 | `LIBRARY_API_URL` | Base URL of the library API, `https://library.webuddhist.com/api` in production, `https://dev.library.webuddhist.com/api` for development |
-| `LIBRARY_API_KEY` | API key sent to the library as `X-API-Key` (server only) |
+| `LIBRARY_API_KEY` | API key with write access, sent to the library as `X-API-Key` (server only) |
 | `LIBRARY_APPLICATION` | Optional. `X-Application` header for tags and categories (default `webuddhist`, as in WeBuddhist's other apps). |
 | `AUTH0_DOMAIN` | Auth0 tenant domain, without `https://` |
 | `AUTH0_CLIENT_ID`, `AUTH0_CLIENT_SECRET` | From the Auth0 Regular Web Application |

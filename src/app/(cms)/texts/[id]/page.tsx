@@ -78,7 +78,6 @@ export default function TextPage() {
               ["License", LICENSES[t.license]],
               ["Date", t.date],
               ["BDRC", t.bdrc],
-              ["Wikidata", t.wiki],
             ]}
           />
         </Card>
