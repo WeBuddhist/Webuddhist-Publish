@@ -9,6 +9,7 @@ import { api, library } from "@/lib/library/client";
 import type { components } from "@/lib/library/schema";
 import { canAlign } from "@/lib/editions";
 import { useEdition, useSegmentations, useTexts } from "@/lib/queries";
+import { belongsTo } from "@/lib/texts";
 import { ConfirmDelete } from "@/components/confirm-delete";
 import { EditionPicker } from "@/components/edition-picker";
 import { Modal } from "@/components/modal";
@@ -303,16 +304,30 @@ function AlignmentForm({
 }) {
   const toast = useToast();
   const isEdit = initial.target !== null;
-  const source = initial.source;
-  const [targetEdition, setTargetEdition] = useState<string | null>(null);
-  const targetSegmentations = useSegmentations(targetEdition);
-  const target = initial.target ?? targetSegmentations.data?.find((s) => s.is_default)?.id;
+  const [picked, setPicked] = useState<string | null>(null);
+  const pickedSegmentations = useSegmentations(picked);
+  const pickedSegmentation = pickedSegmentations.data?.find((s) => s.is_default)?.id;
+  const textId = useEdition(current).data?.text_id;
+  const pickedTextId = useEdition(picked).data?.text_id;
+  // The library refuses an alignment from a text to its own translation or commentary.
+  const pickedIsSource = useQuery({
+    queryKey: ["texts", "belongs-to", pickedTextId, textId],
+    queryFn: () =>
+      belongsTo(pickedTextId!, textId!, (text_id) =>
+        unwrap(library.GET("/v2/texts/{text_id}", { params: { path: { text_id } } })),
+      ),
+    enabled: !!pickedTextId && !!textId,
+  });
+  const [source, target] = pickedIsSource.data
+    ? [pickedSegmentation, initial.source]
+    : [initial.source, initial.target ?? pickedSegmentation];
+  const canPair = isEdit || (!!pickedSegmentation && pickedIsSource.isSuccess);
   const [text, setText] = useState("");
   const [loadedExisting, setLoadedExisting] = useState(false);
 
   const existing = useQuery({
-    queryKey: ["alignments", "all-pairs", source, initial.target],
-    queryFn: () => allPairs(source, initial.target!),
+    queryKey: ["alignments", "all-pairs", initial.source, initial.target],
+    queryFn: () => allPairs(initial.source, initial.target!),
     enabled: isEdit,
   });
   if (isEdit && existing.data && !loadedExisting) {
@@ -322,7 +337,7 @@ function AlignmentForm({
 
   const match = useMutation({
     mutationFn: async () => {
-      const [sourceRefs, targetRefs] = await Promise.all([allReferences(source), allReferences(target!)]);
+      const [sourceRefs, targetRefs] = await Promise.all([allReferences(source!), allReferences(target!)]);
       const targetSet = new Set(targetRefs);
       return sourceRefs
         .filter((r) => targetSet.has(r))
@@ -353,21 +368,25 @@ function AlignmentForm({
       className="flex flex-col gap-4"
       onSubmit={(e) => {
         e.preventDefault();
-        save.mutate({ params: { path: pairPath(source, target!) }, body: { alignments: parsed.pairs } });
+        save.mutate({ params: { path: pairPath(source!, target!) }, body: { alignments: parsed.pairs } });
       }}
     >
       {!isEdit && (
-        <Field label="Target edition" required hint="This edition is the source; pick the edition to align it with.">
-          <EditionPicker value={targetEdition} onChange={setTargetEdition} exclude={current} />
+        <Field
+          label="Edition to align with"
+          required
+          hint="A translation or commentary is the source, and the text it belongs to is the target. Otherwise this edition is the source."
+        >
+          <EditionPicker value={picked} onChange={setPicked} exclude={current} />
         </Field>
       )}
-      {targetSegmentations.data && !target && (
+      {pickedSegmentations.data && !pickedSegmentation && (
         <p className="text-sm text-amber-800">
           This edition has no default segmentation, so it can&apos;t be aligned yet.
         </p>
       )}
       <div>
-        <Button size="sm" disabled={!target || match.isPending} onClick={() => match.mutate()}>
+        <Button size="sm" disabled={!canPair || match.isPending} onClick={() => match.mutate()}>
           {match.isPending ? "Matching…" : "Pair segments with the same reference"}
         </Button>
       </div>
@@ -385,12 +404,14 @@ function AlignmentForm({
           <span className="text-red-700"> · lines {parsed.bad.slice(0, 10).join(", ")} aren&apos;t two references</span>
         )}
       </p>
-      <ErrorBox error={targetSegmentations.error ?? match.error ?? existing.error ?? save.error} />
+      <ErrorBox
+        error={pickedSegmentations.error ?? pickedIsSource.error ?? match.error ?? existing.error ?? save.error}
+      />
       <FormActions
         onCancel={onClose}
         submitLabel="Save alignment"
         pending={save.isPending}
-        disabled={!target || parsed.pairs.length === 0 || parsed.bad.length > 0}
+        disabled={!canPair || parsed.pairs.length === 0 || parsed.bad.length > 0}
       />
     </form>
   );
