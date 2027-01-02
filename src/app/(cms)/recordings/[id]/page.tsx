@@ -376,7 +376,7 @@ function RecordingForm({ recording, onClose }: { recording: Recording; onClose: 
         <LocalizedEditor defaultValue={recording.title} onChange={setTitle} />
       </Field>
       <Field label="Duration (ms)">
-        <Input type="number" min={0} value={duration} onChange={(e) => setDuration(e.target.value)} />
+        <Input type="number" min={1} value={duration} onChange={(e) => setDuration(e.target.value)} />
       </Field>
       <ErrorBox error={save.error} />
       <FormActions onCancel={onClose} submitLabel="Save" pending={save.isPending} />

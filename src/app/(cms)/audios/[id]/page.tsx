@@ -222,7 +222,7 @@ function UploadRecordingForm({
       </Field>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Duration (ms)" hint="Filled in from the file when the browser can read it.">
-          <Input type="number" min={0} value={duration} onChange={(e) => setDuration(e.target.value)} />
+          <Input type="number" min={1} value={duration} onChange={(e) => setDuration(e.target.value)} />
         </Field>
         <Field label="Follows edition" required hint="The edition its cues point into. This can't be changed later.">
           <Select value={editionId} onChange={(e) => setEditionId(e.target.value)}>

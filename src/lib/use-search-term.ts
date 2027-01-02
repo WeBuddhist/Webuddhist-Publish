@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 
 const DELAY_MS = 300;
 
-/** What the library needs at least to search in names and titles. */
+/** What the library needs at least to search for names, titles and content. */
 export const MIN_CHARACTERS = 2;
 
 /**
