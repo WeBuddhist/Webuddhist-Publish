@@ -90,3 +90,19 @@ function Level({
     </Select>
   );
 }
+
+/** Pick the categories of a text: at most one below each top-level category. */
+export function CategoriesSelect({ value, onChange }: { value: string[]; onChange: (ids: string[]) => void }) {
+  return (
+    <div className="flex flex-col gap-2">
+      {[...value, null].map((category, i) => (
+        <CategorySelect
+          key={i}
+          value={category}
+          onChange={(id) => onChange([...value.slice(0, i), ...(id ? [id] : []), ...value.slice(i + 1)])}
+          emptyLabel={category ? "(remove)" : value.length ? "Add another category…" : undefined}
+        />
+      ))}
+    </div>
+  );
+}

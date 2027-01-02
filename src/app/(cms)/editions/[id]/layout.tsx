@@ -1,9 +1,11 @@
 "use client";
 
 import { useParams } from "next/navigation";
+import { editionLabel } from "@/lib/editions";
+import type { components } from "@/lib/library/schema";
 import { displayLocalized } from "@/lib/localized";
 import { useEdition, useText } from "@/lib/queries";
-import { editionLabel } from "@/components/edition-label";
+import { EditionLink } from "@/components/refs";
 import { LinkTabs } from "@/components/tabs";
 import { Badge, ErrorBox, Loading, PageHeader } from "@/components/ui";
 import { EDITION_TABS } from "./tabs";
@@ -11,40 +13,46 @@ import { EDITION_TABS } from "./tabs";
 export default function EditionLayout({ children }: { children: React.ReactNode }) {
   const { id } = useParams<{ id: string }>();
   const edition = useEdition(id);
-  const text = useText(edition.data?.text_id);
 
-  // Always render the page itself (it waits for the same cached query), so
-  // navigation never drops the page segment while the header loads.
-  if (!edition.data) {
-    return (
-      <>
-        {edition.error ? <ErrorBox error={edition.error} /> : <Loading />}
-        {children}
-      </>
-    );
-  }
+  // The page is always there, in the same place, so it isn't mounted again when the header has loaded. That would send
+  // its requests twice.
+  return (
+    <>
+      {edition.isPending && <Loading />}
+      <ErrorBox error={edition.error} />
+      {edition.data && <EditionHeader edition={edition.data} />}
+      {children}
+    </>
+  );
+}
 
-  const e = edition.data;
+function EditionHeader({ edition }: { edition: components["schemas"]["EditionOutput"] }) {
+  const text = useText(edition.text_id);
   const textTitle = text.data ? displayLocalized(text.data.title) : "…";
-
   return (
     <>
       <PageHeader
         title={
           <span className="flex items-center gap-3">
-            {editionLabel(e)}
-            <Badge tone="blue">{e.type}</Badge>
+            {editionLabel(edition)}
+            <Badge tone="blue">{edition.type}</Badge>
           </span>
         }
         description={`Edition of “${textTitle}”`}
         breadcrumbs={[
           { label: "Texts", href: "/texts" },
-          { label: textTitle, href: `/texts/${e.text_id}` },
+          { label: textTitle, href: `/texts/${edition.text_id}` },
           { label: "Edition" },
         ]}
       />
-      <LinkTabs tabs={EDITION_TABS.map((t) => ({ href: `/editions/${id}${t.path}`, label: t.label }))} />
-      {children}
+      <LinkTabs tabs={EDITION_TABS.map((t) => ({ href: `/editions/${edition.id}${t.path}`, label: t.label }))} />
+      {edition.excerpt_of && (
+        <p className="mb-6 text-sm text-zinc-600">
+          The content and annotations of this excerpt come from{" "}
+          <EditionLink id={edition.excerpt_of.edition_id}>its source edition</EditionLink>{" "}
+          and can only be changed there.
+        </p>
+      )}
     </>
   );
 }

@@ -1,14 +1,14 @@
 "use client";
 
+import { errorText } from "@/lib/api";
 import { Textarea } from "./ui";
 
-export type JsonParse<T> = { ok: true; value: T } | { ok: false; error: string };
-
-export function parseJson<T = unknown>(text: string): JsonParse<T> {
+/** The value of the JSON, or what is wrong with it. */
+export function parseJson<T>(text: string): { value?: T; error?: string } {
   try {
-    return { ok: true, value: JSON.parse(text) as T };
+    return { value: JSON.parse(text) };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : "Invalid JSON" };
+    return { error: errorText(err) };
   }
 }
 
@@ -22,7 +22,7 @@ export function JsonField({
   onChange: (value: string) => void;
   rows?: number;
 }) {
-  const parsed = value.trim() ? parseJson(value) : null;
+  const { error } = value.trim() ? parseJson(value) : {};
   return (
     <div className="flex flex-col gap-1">
       <Textarea
@@ -32,7 +32,7 @@ export function JsonField({
         value={value}
         onChange={(e) => onChange(e.target.value)}
       />
-      {parsed && !parsed.ok && <span className="text-xs text-red-700">JSON error: {parsed.error}</span>}
+      {error && <span className="text-xs text-red-700">JSON error: {error}</span>}
     </div>
   );
 }

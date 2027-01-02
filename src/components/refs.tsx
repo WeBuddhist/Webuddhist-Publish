@@ -1,31 +1,51 @@
 "use client";
 
+import type { ReactNode } from "react";
 import Link from "next/link";
-import { displayLocalized } from "@/lib/localized";
-import { useCategory, useTags, useText } from "@/lib/queries";
+import { displayLocalized, type Localized } from "@/lib/localized";
+import { useCategory, useTags } from "@/lib/queries";
 import { Badge } from "./ui";
 
-// Small components that show a record by name given only its ID.
+// Small components that show other records.
 
-export function TextLink({ id }: { id: string | null | undefined }) {
-  const text = useText(id);
-  if (!id) return <span className="text-zinc-400">—</span>;
+/** Shows the ID until the title is there. To show several texts, read their titles with `useTexts`. */
+export function TextLink({ id, title }: { id: string; title: Localized | undefined }) {
   return (
     <Link href={`/texts/${id}`} className="text-blue-700 hover:underline">
-      {text.data ? displayLocalized(text.data.title) : text.isError ? id : "…"}
+      {displayLocalized(title, id)}
     </Link>
   );
 }
 
-export function CategoryName({ id }: { id: string | null | undefined }) {
+export function EditionLink({ id, children = id }: { id: string; children?: ReactNode }) {
+  return (
+    <Link href={`/editions/${id}`} className="text-blue-700 hover:underline">
+      {children}
+    </Link>
+  );
+}
+
+export function CategoryNames({ ids }: { ids: string[] }) {
+  if (!ids.length) return <span className="text-zinc-400">—</span>;
+  return (
+    <ul>
+      {ids.map((id) => (
+        <li key={id}>
+          <CategoryName id={id} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function CategoryName({ id }: { id: string }) {
   const category = useCategory(id);
-  if (!id) return <span className="text-zinc-400">—</span>;
   return <>{category.data ? displayLocalized(category.data.title) : "…"}</>;
 }
 
-export function TagBadges({ ids }: { ids: string[] | null | undefined }) {
+export function TagBadges({ ids }: { ids: string[] }) {
   const tags = useTags();
-  if (!ids?.length) return <span className="text-zinc-400">—</span>;
+  if (!ids.length) return <span className="text-zinc-400">—</span>;
   const byId = new Map(tags.data?.map((t) => [t.id, t]));
   return (
     <span className="flex flex-wrap gap-1">

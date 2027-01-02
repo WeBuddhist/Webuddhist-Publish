@@ -1,6 +1,6 @@
 # WeBuddhist Publish
 
-CMS editor for the [WeBuddhist library API](https://library-prod.webuddhist.com/docs).
+CMS editor for the [WeBuddhist library API](https://library.webuddhist.com/api/docs).
 
 One Next.js app holds both parts:
 
@@ -23,23 +23,21 @@ Open http://localhost:3000. The health check is at http://localhost:3000/api/hea
 
 | Area | Pages |
 |------|-------|
-| Texts | List with filters, create/edit (titles, contributors, relations, category, license), tags, delete |
+| Texts | List with filters, create/edit (titles, contributors, relations, categories, license), tags, delete |
 | Editions | Create (critical, diplomatic, excerpt) with segmentation and pagination, edit content, delete |
 | Edition tabs | Segments, annotations (pagination, table of contents, bibliographic, durchen, footnotes, yigchung), alignments with other editions, recordings |
 | Segments | Text, tags, related segments in other editions |
 | Audio | Audios of a text, recording upload (up to 500 MB), playback, the edition a recording follows, cues |
-| Search | Exact or similar-meaning search across content, optionally within one text or edition |
+| Search | Search for the exact or for similar words across content, optionally within one text or edition |
 | Reference data | Persons, categories, tags, languages |
-| Admin | Create and delete applications (needs an API key not bound to an application) |
-
-The library API has no endpoints to edit an edition's metadata or a tag, so the CMS can't either.
+| Admin | List, create and delete applications (needs an admin API key) |
 
 ## Environment variables
 
 | Name | Description |
 |------|-------------|
-| `LIBRARY_API_URL` | Base URL of the library API, e.g. `https://library-prod.webuddhist.com` |
-| `LIBRARY_API_KEY` | API key sent to the library as `X-API-Key` (server only) |
+| `LIBRARY_API_URL` | Base URL of the library API, `https://library.webuddhist.com/api` in production, `https://dev.library.webuddhist.com/api` for development |
+| `LIBRARY_API_KEY` | API key with write access, sent to the library as `X-API-Key` (server only) |
 | `LIBRARY_APPLICATION` | Optional. `X-Application` header for tags and categories (default `webuddhist`, as in WeBuddhist's other apps). |
 | `AUTH0_DOMAIN` | Auth0 tenant domain, without `https://` |
 | `AUTH0_CLIENT_ID`, `AUTH0_CLIENT_SECRET` | From the Auth0 Regular Web Application |
@@ -78,19 +76,22 @@ After a user's roles change, they must log out and log in again.
 
 ## Library API proxy
 
-`/api/library/v2/...` forwards to `<LIBRARY_API_URL>/v2/...` with the API key added on the server. It passes through the `Accept`, `Content-Type` and `X-Application` headers.
+`/api/library/v2/...` forwards to `<LIBRARY_API_URL>/v2/...` with the API key and `X-Application` (from `LIBRARY_APPLICATION`) added on the server.
 
 Request bodies can be up to 500 MB (`proxyClientMaxBodySize` in `next.config.ts`), for recording uploads. Above that, Next.js would cut the body short without an error.
 
-Typed clients, generated from the library's OpenAPI spec:
-
-- `src/lib/library/client.ts`: `library`, for the browser. Its requests go through the proxy.
-- `src/lib/library/server.ts`: `libraryServer()`, for server code. It calls the library directly.
-
-When the library API changes, regenerate the types:
+`src/lib/library/client.ts` has a typed client for the proxy: `api` with React hooks, and `library` for other code. After
+every change that is made with them, the requests of the open page are sent again. When the library API changes,
+regenerate the types from the library's OpenAPI spec:
 
 ```bash
 npm run gen:api
+```
+
+## Tests
+
+```bash
+npm test
 ```
 
 ## Deployment (Render)

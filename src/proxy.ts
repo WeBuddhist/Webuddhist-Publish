@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getAuth0 } from "@/lib/auth0";
+import { problem } from "@/lib/problem";
 import { getAccess, isDevBypass } from "@/lib/session";
 
 // Runs before every matched request. Mounts the Auth0 routes (/auth/login,
@@ -8,13 +9,6 @@ import { getAccess, isDevBypass } from "@/lib/session";
 
 const PUBLIC_PATHS = new Set(["/api/health"]);
 const FORBIDDEN_PATH = "/forbidden";
-
-function problem(status: number, title: string) {
-  return NextResponse.json(
-    { title, status },
-    { status, headers: { "content-type": "application/problem+json" } },
-  );
-}
 
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;

@@ -4,18 +4,18 @@ type S = components["schemas"];
 
 // Option lists for the library's enum fields, with readable labels.
 
-export const LICENSES: { value: S["LicenseType"]; label: string }[] = [
-  { value: "public", label: "Public domain" },
-  { value: "cc0", label: "CC0" },
-  { value: "cc-by", label: "CC BY" },
-  { value: "cc-by-sa", label: "CC BY-SA" },
-  { value: "cc-by-nd", label: "CC BY-ND" },
-  { value: "cc-by-nc", label: "CC BY-NC" },
-  { value: "cc-by-nc-sa", label: "CC BY-NC-SA" },
-  { value: "cc-by-nc-nd", label: "CC BY-NC-ND" },
-  { value: "copyrighted", label: "Copyrighted" },
-  { value: "unknown", label: "Unknown" },
-];
+export const LICENSES: Record<S["LicenseType"], string> = {
+  public: "Public domain",
+  cc0: "CC0",
+  "cc-by": "CC BY",
+  "cc-by-sa": "CC BY-SA",
+  "cc-by-nd": "CC BY-ND",
+  "cc-by-nc": "CC BY-NC",
+  "cc-by-nc-sa": "CC BY-NC-SA",
+  "cc-by-nc-nd": "CC BY-NC-ND",
+  copyrighted: "Copyrighted",
+  unknown: "Unknown",
+};
 
 export const ROLES: S["ContributorRole"][] = [
   "author",
@@ -37,15 +37,6 @@ export const EDITION_TYPES: { value: S["EditionType"]; label: string; help: stri
   { value: "excerpt", label: "Excerpt", help: "Made of spans of another edition" },
 ];
 
-export const SEGMENT_TYPES: S["SegmentType"][] = [
-  "paragraph",
-  "verse",
-  "title",
-  "front_matter",
-  "back_matter",
-  "top_segment",
-];
-
 export const BIBLIOGRAPHY_TYPES: S["BibliographyType"][] = [
   "title",
   "alt_title",
@@ -53,7 +44,4 @@ export const BIBLIOGRAPHY_TYPES: S["BibliographyType"][] = [
   "person",
   "colophon",
   "incipit",
-  "alt_incipit",
 ];
-
-export const AUDIO_FORMATS: S["AudioFormat"][] = ["mp3", "wav", "m4a", "ogg", "flac"];

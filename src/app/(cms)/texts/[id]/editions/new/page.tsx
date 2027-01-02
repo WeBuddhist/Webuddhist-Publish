@@ -2,17 +2,15 @@
 
 import { useDeferredValue, useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { unwrap } from "@/lib/api";
 import { EDITION_TYPES } from "@/lib/enums";
 import { library } from "@/lib/library/client";
 import type { components } from "@/lib/library/schema";
-import { displayLocalized, type Localized } from "@/lib/localized";
+import { displayLocalized } from "@/lib/localized";
 import { useText } from "@/lib/queries";
 import { cpLength, generateSegments, singlePagePagination } from "@/lib/text-ops";
-import { JsonField, parseJson } from "@/components/json-field";
-import { LocalizedEditor } from "@/components/localized-editor";
-import { LocalizedListEditor } from "@/components/localized-list-editor";
+import { JsonField } from "@/components/json-field";
 import { useToast } from "@/components/toast";
 import { Card, ErrorBox, Field, FormActions, Input, PageHeader, Select, Textarea } from "@/components/ui";
 
@@ -30,16 +28,11 @@ export default function NewEditionPage() {
   const { id: textId } = useParams<{ id: string }>();
   const router = useRouter();
   const toast = useToast();
-  const queryClient = useQueryClient();
   const text = useText(textId);
 
   const [type, setType] = useState<EditionType>("critical");
   const [source, setSource] = useState("");
-  const [colophon, setColophon] = useState("");
   const [bdrc, setBdrc] = useState("");
-  const [wiki, setWiki] = useState("");
-  const [incipit, setIncipit] = useState<Localized | null>(null);
-  const [altIncipits, setAltIncipits] = useState<Localized[]>([]);
   const [content, setContent] = useState("");
   const [segChoice, setSegChoice] = useState<SegmentChoice>("paragraph");
   const [segJson, setSegJson] = useState("");
@@ -67,47 +60,36 @@ export default function NewEditionPage() {
   if (segmentationRequired && segChoice === "none") problems.push("Critical editions need a segmentation.");
   if (paginationRequired && pageChoice === "none") problems.push("Diplomatic editions need a pagination.");
   if (type === "diplomatic" && !bdrc.trim()) problems.push("Diplomatic editions need a BDRC ID.");
+  if (type === "critical" && bdrc.trim()) problems.push("Critical editions take no BDRC ID.");
 
   const create = useMutation({
     mutationFn: async () => {
       const metadata: S["EditionInput"] = {
         type,
         source: source.trim() || null,
-        colophon: colophon.trim() || null,
         bdrc: bdrc.trim() || null,
-        wiki: wiki.trim() || null,
-        incipit_title: incipit,
-        alt_incipit_titles: altIncipits.length ? altIncipits : null,
       };
       const body: S["EditionRequestModel"] = { metadata };
 
       if (isExcerpt) {
-        const parsed = parseJson<S["ExcerptSource"]>(excerptJson);
-        if (!parsed.ok) throw new Error(`Excerpt JSON: ${parsed.error}`);
-        body.excerpt_of = parsed.value;
+        body.excerpt_of = JSON.parse(excerptJson);
       } else {
         body.content = content;
         if (segChoice === "json") {
-          const parsed = parseJson<S["SegmentationInput"]>(segJson);
-          if (!parsed.ok) throw new Error(`Segmentation JSON: ${parsed.error}`);
-          body.segmentation = parsed.value;
+          body.segmentation = JSON.parse(segJson);
         } else if (segChoice === "line" || segChoice === "paragraph") {
           body.segmentation = { segments: generateSegments(content, segChoice) };
         }
         if (paginationAllowed && pageChoice === "single") {
           body.pagination = singlePagePagination(content, pageRef.trim() || "1");
         } else if (paginationAllowed && pageChoice === "json") {
-          const parsed = parseJson<S["PaginationInput"]>(pageJson);
-          if (!parsed.ok) throw new Error(`Pagination JSON: ${parsed.error}`);
-          body.pagination = parsed.value;
+          body.pagination = JSON.parse(pageJson);
         }
       }
       return unwrap(library.POST("/v2/texts/{text_id}/editions", { params: { path: { text_id: textId } }, body }));
     },
     onSuccess: ({ id }) => {
       toast("Edition created");
-      queryClient.invalidateQueries({ queryKey: ["editions"] });
-      queryClient.invalidateQueries({ queryKey: ["texts"] });
       router.push(`/editions/${id}`);
     },
   });
@@ -145,24 +127,6 @@ export default function NewEditionPage() {
             <Field label="BDRC ID" required={type === "diplomatic"}>
               <Input value={bdrc} onChange={(e) => setBdrc(e.target.value)} />
             </Field>
-            <Field label="Wikidata ID">
-              <Input value={wiki} onChange={(e) => setWiki(e.target.value)} />
-            </Field>
-            <div className="sm:col-span-2">
-              <Field label="Incipit title">
-                <LocalizedEditor onChange={setIncipit} />
-              </Field>
-            </div>
-            <div className="sm:col-span-2">
-              <Field label="Alternative incipit titles">
-                <LocalizedListEditor onChange={setAltIncipits} addLabel="+ Add alternative incipit title" />
-              </Field>
-            </div>
-            <div className="sm:col-span-2">
-              <Field label="Colophon">
-                <Textarea value={colophon} onChange={(e) => setColophon(e.target.value)} className="min-h-16" />
-              </Field>
-            </div>
           </div>
         </Card>
 
@@ -206,11 +170,7 @@ export default function NewEditionPage() {
                   <p className="text-sm text-zinc-600">{generated.length.toLocaleString()} segments will be created.</p>
                 )}
                 {segChoice === "json" && (
-                  <JsonField
-                    value={segJson}
-                    onChange={setSegJson}
-                    rows={10}
-                  />
+                  <JsonField value={segJson} onChange={setSegJson} rows={10} />
                 )}
               </div>
             </Card>

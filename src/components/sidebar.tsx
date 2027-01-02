@@ -4,10 +4,10 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cx } from "./ui";
 
-export type NavItem = { href: string; label: string };
-export type NavGroup = { title?: string; items: NavItem[] };
+type NavItem = { href: string; label: string };
+type NavGroup = { title?: string; items: NavItem[] };
 
-export const NAV: NavGroup[] = [
+const NAV: NavGroup[] = [
   { items: [{ href: "/", label: "Dashboard" }] },
   {
     title: "Library",

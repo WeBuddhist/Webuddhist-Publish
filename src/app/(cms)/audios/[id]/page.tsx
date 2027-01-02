@@ -2,15 +2,16 @@
 
 import { useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { unwrap } from "@/lib/api";
+import { editionLabel } from "@/lib/editions";
 import { LICENSES } from "@/lib/enums";
-import { library } from "@/lib/library/client";
+import { api, library } from "@/lib/library/client";
+import type { components } from "@/lib/library/schema";
 import { displayLocalized, type Localized } from "@/lib/localized";
 import { useAudio, useText, useTextEditions } from "@/lib/queries";
 import { ConfirmDelete } from "@/components/confirm-delete";
 import { ContributionsList } from "@/components/contributions-editor";
-import { editionLabel } from "@/components/edition-label";
 import { LocalizedEditor } from "@/components/localized-editor";
 import { Modal } from "@/components/modal";
 import { RecordingsTable } from "@/components/recordings-table";
@@ -20,7 +21,6 @@ import {
   Button,
   Card,
   DefinitionList,
-  Empty,
   ErrorBox,
   Field,
   FormActions,
@@ -34,25 +34,18 @@ import { AudioForm } from "../audio-form";
 
 export default function AudioPage() {
   const { id } = useParams<{ id: string }>();
-  const router = useRouter();
-  const queryClient = useQueryClient();
   const audio = useAudio(id);
   const text = useText(audio.data?.text_id);
   const [editing, setEditing] = useState(false);
   const [uploading, setUploading] = useState(false);
 
-  const recordings = useQuery({
-    queryKey: ["audios", id, "recordings"],
-    queryFn: () =>
-      unwrap(library.GET("/v2/audios/{audio_id}/recordings", { params: { path: { audio_id: id } } })),
-  });
+  const recordings = api.useQuery("get", "/v2/audios/{audio_id}/recordings", { params: { path: { audio_id: id } } });
 
   if (audio.isPending) return <Loading />;
   if (audio.error) return <ErrorBox error={audio.error} />;
   const a = audio.data;
   const title = displayLocalized(a.title, "Untitled audio");
   const textTitle = text.data ? displayLocalized(text.data.title) : "Text";
-  const refresh = () => void queryClient.invalidateQueries({ queryKey: ["audios"] });
 
   return (
     <>
@@ -70,11 +63,8 @@ export default function AudioPage() {
             <ConfirmDelete
               size="md"
               what={`the audio “${title}”`}
-              onDelete={() => unwrap(library.DELETE("/v2/audios/{audio_id}", { params: { path: { audio_id: id } } }))}
-              onDone={() => {
-                refresh();
-                router.push(`/texts/${a.text_id}`);
-              }}
+              onDelete={() => library.DELETE("/v2/audios/{audio_id}", { params: { path: { audio_id: id } } })}
+              goTo={`/texts/${a.text_id}`}
             >
               <p>The library refuses while the audio still has recordings: delete them first.</p>
             </ConfirmDelete>
@@ -86,9 +76,9 @@ export default function AudioPage() {
           <DefinitionList
             items={[
               ["ID", <Id key="id" value={a.id} />],
-              ["Text", <TextLink key="t" id={a.text_id} />],
+              ["Text", <TextLink key="t" id={a.text_id} title={text.data?.title} />],
               ["Language", <span key="l" className="font-mono">{a.language}</span>],
-              ["License", LICENSES.find((l) => l.value === a.license)?.label ?? a.license],
+              ["License", LICENSES[a.license]],
               ["Date", a.date],
             ]}
           />
@@ -107,44 +97,27 @@ export default function AudioPage() {
           </Button>
         }
       >
-        {recordings.isPending && <Loading />}
-        <ErrorBox error={recordings.error} />
-        {recordings.data?.length === 0 && <Empty>No recordings yet.</Empty>}
-        {!!recordings.data?.length && (
-          <RecordingsTable
-            recordings={recordings.data}
-            actions={(r) => (
-              <ConfirmDelete
-                what="this recording"
-                onDelete={() =>
-                  unwrap(
-                    library.DELETE("/v2/recordings/{recording_id}", { params: { path: { recording_id: r.id } } }),
-                  )
-                }
-                onDone={refresh}
-              >
-                <p>Its cues are deleted too. The audio file itself stays in storage.</p>
-              </ConfirmDelete>
-            )}
-          />
-        )}
+        <RecordingsTable
+          query={recordings}
+          empty="No recordings yet."
+          actions={(r) => (
+            <ConfirmDelete
+              what="this recording"
+              onDelete={() =>
+                library.DELETE("/v2/recordings/{recording_id}", { params: { path: { recording_id: r.id } } })
+              }
+            >
+              <p>Its cues are deleted too. The audio file itself stays in storage.</p>
+            </ConfirmDelete>
+          )}
+        />
       </Card>
 
       <Modal open={editing} onClose={() => setEditing(false)} title="Edit audio" wide>
-        {editing && <AudioForm textId={a.text_id} audio={a} onClose={() => setEditing(false)} onSaved={refresh} />}
+        {editing && <AudioForm textId={a.text_id} audio={a} onClose={() => setEditing(false)} />}
       </Modal>
       <Modal open={uploading} onClose={() => setUploading(false)} title="Upload recording" wide>
-        {uploading && (
-          <UploadRecordingForm
-            audioId={id}
-            textId={a.text_id}
-            onClose={() => setUploading(false)}
-            onSaved={(recordingId) => {
-              refresh();
-              router.push(`/recordings/${recordingId}`);
-            }}
-          />
-        )}
+        {uploading && <UploadRecordingForm audioId={id} textId={a.text_id} onClose={() => setUploading(false)} />}
       </Modal>
     </>
   );
@@ -186,13 +159,12 @@ function UploadRecordingForm({
   audioId,
   textId,
   onClose,
-  onSaved,
 }: {
   audioId: string;
   textId: string;
   onClose: () => void;
-  onSaved: (recordingId: string) => void;
 }) {
+  const router = useRouter();
   const toast = useToast();
   const editions = useTextEditions(textId);
   const [file, setFile] = useState<File | null>(null);
@@ -204,30 +176,21 @@ function UploadRecordingForm({
 
   const upload = useMutation({
     mutationFn: async () => {
-      const metadata = {
-        ...(title ? { title } : {}),
-        ...(duration ? { duration_ms: Number(duration) } : {}),
-        ...(editionId ? { edition_id: editionId } : {}),
+      const metadata: components["schemas"]["RecordingInput"] = {
+        title,
+        duration_ms: duration ? Number(duration) : null,
+        edition_id: editionId,
       };
-      const created = await unwrap(
-        library.POST("/v2/audios/{audio_id}/recordings", {
-          params: { path: { audio_id: audioId } },
-          // The typed body says strings; the real form fields are a JSON string and the file.
-          body: { metadata: JSON.stringify(metadata), file: "" },
-          bodySerializer: () => {
-            const form = new FormData();
-            form.append("metadata", JSON.stringify(metadata));
-            form.append("file", typed!);
-            return form;
-          },
-        }),
-      );
-      return created.id;
+      const form = new FormData();
+      form.append("metadata", JSON.stringify(metadata));
+      form.append("file", typed!);
+      const params = { path: { audio_id: audioId } };
+      // The API's types describe the fields of the form, not the form itself.
+      return unwrap(library.POST("/v2/audios/{audio_id}/recordings", { params, body: form as never }));
     },
-    onSuccess: (id) => {
+    onSuccess: ({ id }) => {
       toast("Recording uploaded");
-      onSaved(id);
-      onClose();
+      router.push(`/recordings/${id}`);
     },
   });
 
@@ -259,11 +222,11 @@ function UploadRecordingForm({
       </Field>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Duration (ms)" hint="Filled in from the file when the browser can read it.">
-          <Input type="number" min={0} value={duration} onChange={(e) => setDuration(e.target.value)} />
+          <Input type="number" min={1} value={duration} onChange={(e) => setDuration(e.target.value)} />
         </Field>
-        <Field label="Follows edition" hint="The edition its cues point into. You can set this later.">
+        <Field label="Follows edition" required hint="The edition its cues point into. This can't be changed later.">
           <Select value={editionId} onChange={(e) => setEditionId(e.target.value)}>
-            <option value="">None yet</option>
+            <option value="">Choose an edition…</option>
             {editions.data?.map((ed) => (
               <option key={ed.id} value={ed.id}>
                 {editionLabel(ed)} ({ed.id})
@@ -277,7 +240,7 @@ function UploadRecordingForm({
         onCancel={onClose}
         submitLabel="Upload"
         pending={upload.isPending}
-        disabled={!typed}
+        disabled={!typed || !editionId}
       />
     </form>
   );

@@ -1,12 +1,14 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { useMutation } from "@tanstack/react-query";
 import { unwrap } from "@/lib/api";
 import { AUDIO_ROLES, LICENSES } from "@/lib/enums";
 import { library } from "@/lib/library/client";
 import type { components } from "@/lib/library/schema";
 import type { Localized } from "@/lib/localized";
+import { mergePatch } from "@/lib/merge-patch";
 import { useLanguages } from "@/lib/queries";
 import { ContributionsEditor, toContributionInputs, type ContributionInput } from "@/components/contributions-editor";
 import { LocalizedEditor } from "@/components/localized-editor";
@@ -21,56 +23,44 @@ export function AudioForm({
   textId,
   audio,
   onClose,
-  onSaved,
 }: {
   textId: string;
   audio: Audio | null;
   onClose: () => void;
-  onSaved: (id: string) => void;
 }) {
+  const router = useRouter();
   const toast = useToast();
   const languages = useLanguages();
+  const initialContributions = toContributionInputs(audio?.contributions ?? []);
   const [title, setTitle] = useState<Localized | null>(audio?.title ?? null);
   const [language, setLanguage] = useState(audio?.language ?? "");
-  const [license, setLicense] = useState<S["LicenseType"]>(audio?.license ?? "public");
+  const [license, setLicense] = useState<S["LicenseType"]>(audio?.license ?? "unknown");
   const [date, setDate] = useState(audio?.date ?? "");
-  const [contributions, setContributions] = useState<ContributionInput[]>(() =>
-    toContributionInputs(audio?.contributions),
-  );
+  const [contributions, setContributions] = useState<ContributionInput[]>(initialContributions);
 
   const save = useMutation({
     mutationFn: async () => {
-      if (audio) {
-        // Only send what changed: a PATCH can't clear a field, and contributions replace the whole list.
-        const body: S["AudioPatch"] = {};
-        if (title && JSON.stringify(title) !== JSON.stringify(audio.title ?? null)) body.title = title;
-        if (language && language !== audio.language) body.language = language;
-        if (license !== audio.license) body.license = license;
-        if (date.trim() && date.trim() !== audio.date) body.date = date.trim();
-        if (JSON.stringify(contributions) !== JSON.stringify(toContributionInputs(audio.contributions))) {
-          body.contributions = contributions;
-        }
-        await unwrap(library.PATCH("/v2/audios/{audio_id}", { params: { path: { audio_id: audio.id } }, body }));
-        return audio.id;
+      const details = {
+        title,
+        license,
+        date: date.trim() || null,
+        contributions: contributions as S["Performer"][], // the form only offers the roles of performers
+        ...(language && { language }),
+      };
+      if (!audio) {
+        const params = { path: { text_id: textId } };
+        return (await unwrap(library.POST("/v2/texts/{text_id}/audios", { params, body: details }))).id;
       }
-      const created = await unwrap(
-        library.POST("/v2/texts/{text_id}/audios", {
-          params: { path: { text_id: textId } },
-          body: {
-            title,
-            language: language || null,
-            license,
-            date: date.trim() || null,
-            contributions,
-          },
-        }),
-      );
-      return created.id;
+      const body = mergePatch({ ...audio, contributions: initialContributions }, details);
+      if (body) {
+        await library.PATCH("/v2/audios/{audio_id}", { params: { path: { audio_id: audio.id } }, body });
+      }
+      return audio.id;
     },
     onSuccess: (id) => {
       toast(audio ? "Audio saved" : "Audio created");
-      onSaved(id);
       onClose();
+      if (!audio) router.push(`/audios/${id}`);
     },
   });
 
@@ -83,7 +73,7 @@ export function AudioForm({
       }}
     >
       <Field label="Title" hint="Optional, e.g. the name of the performance.">
-        <LocalizedEditor defaultValue={audio?.title ?? undefined} onChange={setTitle} />
+        <LocalizedEditor defaultValue={audio?.title} onChange={setTitle} />
       </Field>
       <div className="grid gap-4 sm:grid-cols-3">
         <Field label="Language" hint={audio ? undefined : "Leave empty to use the text's language."}>
@@ -98,9 +88,9 @@ export function AudioForm({
         </Field>
         <Field label="License">
           <Select value={license} onChange={(e) => setLicense(e.target.value as S["LicenseType"])}>
-            {LICENSES.map((l) => (
-              <option key={l.value} value={l.value}>
-                {l.label}
+            {Object.entries(LICENSES).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
               </option>
             ))}
           </Select>
@@ -111,7 +101,7 @@ export function AudioForm({
       </div>
       <Field label="Performers" required hint="At least one narrator, singer or musician.">
         <ContributionsEditor
-          defaultValue={toContributionInputs(audio?.contributions)}
+          defaultValue={initialContributions}
           onChange={setContributions}
           roles={AUDIO_ROLES}
         />

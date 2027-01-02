@@ -8,9 +8,9 @@ export const ROLES_CLAIM =
   process.env.AUTH0_ROLES_CLAIM?.trim() || "https://webuddhist.com/roles";
 
 /** Auth0 role a user needs to use the CMS. */
-export const EDITOR_ROLE = process.env.AUTH0_EDITOR_ROLE?.trim() || "editor";
+const EDITOR_ROLE = process.env.AUTH0_EDITOR_ROLE?.trim() || "editor";
 
-export function getRoles(user: User | undefined | null): string[] {
+function getRoles(user: User | undefined | null): string[] {
   const roles = user?.[ROLES_CLAIM];
   return Array.isArray(roles) ? roles.filter((r): r is string => typeof r === "string") : [];
 }

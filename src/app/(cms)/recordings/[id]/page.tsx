@@ -2,29 +2,29 @@
 
 import Link from "next/link";
 import { useRef, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { unwrap } from "@/lib/api";
+import { useParams } from "next/navigation";
+import { useMutation } from "@tanstack/react-query";
+import { readAll, unwrap } from "@/lib/api";
 import { formatBytes, formatDuration, formatMs } from "@/lib/format";
-import { library } from "@/lib/library/client";
+import { api, library } from "@/lib/library/client";
 import type { components } from "@/lib/library/schema";
 import { displayLocalized, type Localized } from "@/lib/localized";
-import { useAudio, useEditionContent, useRecording, useText, useTextEditions } from "@/lib/queries";
+import { mergePatch } from "@/lib/merge-patch";
+import { useAudio, useEditionContent, useText } from "@/lib/queries";
 import { cpLength, cpSlice } from "@/lib/text-ops";
 import { ConfirmDelete } from "@/components/confirm-delete";
-import { editionLabel } from "@/components/edition-label";
 import { JsonField, parseJson } from "@/components/json-field";
 import { LocalizedEditor } from "@/components/localized-editor";
 import { Modal } from "@/components/modal";
+import { QueryTable } from "@/components/query-table";
 import { recordingLabel } from "@/components/recordings-table";
-import { TextLink } from "@/components/refs";
+import { EditionLink, TextLink } from "@/components/refs";
 import { useToast } from "@/components/toast";
 import {
   Badge,
   Button,
   Card,
   DefinitionList,
-  Empty,
   ErrorBox,
   Field,
   FormActions,
@@ -32,8 +32,6 @@ import {
   Input,
   Loading,
   PageHeader,
-  Select,
-  Table,
   Td,
 } from "@/components/ui";
 
@@ -41,13 +39,9 @@ type S = components["schemas"];
 type Recording = S["RecordingOutput"];
 type Cue = S["RecordingCue"];
 
-const MAX_PAGE = 500;
-
 export default function RecordingPage() {
   const { id } = useParams<{ id: string }>();
-  const router = useRouter();
-  const queryClient = useQueryClient();
-  const recording = useRecording(id);
+  const recording = api.useQuery("get", "/v2/recordings/{recording_id}", { params: { path: { recording_id: id } } });
   const audio = useAudio(recording.data?.audio_id);
   const text = useText(recording.data?.text_id);
   const [editing, setEditing] = useState(false);
@@ -57,7 +51,6 @@ export default function RecordingPage() {
   if (recording.isPending) return <Loading />;
   if (recording.error) return <ErrorBox error={recording.error} />;
   const r = recording.data;
-  const refresh = () => void queryClient.invalidateQueries({ queryKey: ["recordings"] });
 
   const playFrom = (ms: number) => {
     const el = player.current;
@@ -83,12 +76,9 @@ export default function RecordingPage() {
               size="md"
               what="this recording"
               onDelete={() =>
-                unwrap(library.DELETE("/v2/recordings/{recording_id}", { params: { path: { recording_id: id } } }))
+                library.DELETE("/v2/recordings/{recording_id}", { params: { path: { recording_id: id } } })
               }
-              onDone={() => {
-                void queryClient.invalidateQueries({ queryKey: ["audios"] });
-                router.push(`/audios/${r.audio_id}`);
-              }}
+              goTo={`/audios/${r.audio_id}`}
             >
               <p>Its cues are deleted too. The audio file itself stays in storage.</p>
             </ConfirmDelete>
@@ -101,7 +91,8 @@ export default function RecordingPage() {
           <DefinitionList
             items={[
               ["ID", <Id key="id" value={r.id} />],
-              ["Text", <TextLink key="t" id={r.text_id} />],
+              ["Text", <TextLink key="t" id={r.text_id} title={text.data?.title} />],
+              ["Follows edition", <EditionLink key="e" id={r.edition_id} />],
               [
                 "Audio",
                 <Link key="a" href={`/audios/${r.audio_id}`} className="text-blue-700 hover:underline">
@@ -114,20 +105,15 @@ export default function RecordingPage() {
             ]}
           />
         </Card>
-        <div className="flex flex-col gap-6">
-          <Card title="Listen">
-            <Player recordingId={id} playerRef={player} onTime={setNowMs} />
-          </Card>
-          <FollowEditionCard recording={r} onChanged={refresh} />
-        </div>
+        <Card title="Listen">
+          <Player recordingId={id} playerRef={player} onTime={setNowMs} />
+        </Card>
       </div>
 
-      {r.edition_id && (
-        <CuesCard recording={r} editionId={r.edition_id} nowMs={nowMs} onPlay={playFrom} />
-      )}
+      <CuesCard recording={r} nowMs={nowMs} onPlay={playFrom} />
 
       <Modal open={editing} onClose={() => setEditing(false)} title="Edit recording" wide>
-        {editing && <RecordingForm recording={r} onClose={() => setEditing(false)} onSaved={refresh} />}
+        {editing && <RecordingForm recording={r} onClose={() => setEditing(false)} />}
       </Modal>
     </>
   );
@@ -142,16 +128,14 @@ function Player({
   playerRef: React.RefObject<HTMLAudioElement | null>;
   onTime: (ms: number) => void;
 }) {
-  // A short-lived presigned link: the player can't send the API key itself.
-  const url = useQuery({
-    queryKey: ["recordings", recordingId, "audio-url"],
-    queryFn: () =>
-      unwrap(
-        library.GET("/v2/recordings/{recording_id}/audio-url", { params: { path: { recording_id: recordingId } } }),
-      ),
-    staleTime: 5 * 60_000,
-    refetchOnWindowFocus: false,
-  });
+  // A short-lived presigned link: the player can't send the API key itself. It is not read again after a change,
+  // because a new link would stop the player.
+  const url = api.useQuery(
+    "get",
+    "/v2/recordings/{recording_id}/content/url",
+    { params: { path: { recording_id: recordingId } } },
+    { staleTime: "static" },
+  );
   if (url.isPending) return <Loading />;
   if (url.error) return <ErrorBox error={url.error} />;
   return (
@@ -166,103 +150,19 @@ function Player({
   );
 }
 
-function FollowEditionCard({ recording, onChanged }: { recording: Recording; onChanged: () => void }) {
-  const toast = useToast();
-  const editions = useTextEditions(recording.text_id);
-  const [choice, setChoice] = useState(recording.edition_id ?? "");
-
-  const follow = useMutation({
-    mutationFn: () =>
-      unwrap(
-        library.PUT("/v2/recordings/{recording_id}/edition/{edition_id}", {
-          params: { path: { recording_id: recording.id, edition_id: choice } },
-        }),
-      ),
-    onSuccess: () => {
-      toast("Recording now follows this edition");
-      onChanged();
-    },
-  });
-  const unfollow = useMutation({
-    mutationFn: () =>
-      unwrap(
-        library.DELETE("/v2/recordings/{recording_id}/edition", { params: { path: { recording_id: recording.id } } }),
-      ),
-    onSuccess: () => {
-      toast("Recording no longer follows an edition");
-      setChoice("");
-      onChanged();
-    },
-  });
-
-  const changing = !!recording.edition_id && choice !== recording.edition_id;
-
-  return (
-    <Card title="Follows edition">
-      <p className="mb-3 text-xs text-zinc-500">
-        Cues point into this edition&apos;s text, for follow-along playback. Switching editions or stopping deletes the
-        existing cues.
-      </p>
-      <div className="flex flex-wrap items-center gap-2">
-        <Select
-          aria-label="Edition"
-          className="w-auto min-w-72 flex-1"
-          value={choice}
-          onChange={(e) => setChoice(e.target.value)}
-        >
-          <option value="">— none —</option>
-          {editions.data?.map((e) => (
-            <option key={e.id} value={e.id}>
-              {editionLabel(e)} ({e.id})
-            </option>
-          ))}
-        </Select>
-        <Button
-          variant={changing ? "danger" : "primary"}
-          disabled={!choice || choice === recording.edition_id || follow.isPending}
-          onClick={() => follow.mutate()}
-        >
-          {changing ? "Switch (deletes cues)" : "Follow"}
-        </Button>
-        {recording.edition_id && (
-          <Button variant="dangerGhost" disabled={unfollow.isPending} onClick={() => unfollow.mutate()}>
-            Stop following
-          </Button>
-        )}
-      </div>
-      {recording.edition_id && (
-        <p className="mt-2 text-sm">
-          Now:{" "}
-          <Link href={`/editions/${recording.edition_id}`} className="font-mono text-xs text-blue-700 hover:underline">
-            {recording.edition_id}
-          </Link>
-        </p>
-      )}
-      <ErrorBox error={follow.error ?? unfollow.error} />
-    </Card>
-  );
-}
-
 function CuesCard({
   recording,
-  editionId,
   nowMs,
   onPlay,
 }: {
   recording: Recording;
-  editionId: string;
   nowMs: number;
   onPlay: (ms: number) => void;
 }) {
-  const queryClient = useQueryClient();
-  const content = useEditionContent(editionId);
+  const content = useEditionContent(recording.edition_id);
   const [editing, setEditing] = useState(false);
-  const cues = useQuery({
-    queryKey: ["recordings", recording.id, "cues"],
-    queryFn: () =>
-      unwrap(library.GET("/v2/recordings/{recording_id}/cues", { params: { path: { recording_id: recording.id } } })),
-  });
-  const refresh = () => void queryClient.invalidateQueries({ queryKey: ["recordings", recording.id, "cues"] });
+  const params = { path: { recording_id: recording.id } };
+  const cues = api.useQuery("get", "/v2/recordings/{recording_id}/cues", { params });
 
   return (
     <Card
@@ -277,14 +177,7 @@ function CuesCard({
             <ConfirmDelete
               label="Delete all"
               what={`all ${cues.data.length} cues of this recording`}
-              onDelete={() =>
-                unwrap(
-                  library.DELETE("/v2/recordings/{recording_id}/cues", {
-                    params: { path: { recording_id: recording.id } },
-                  }),
-                )
-              }
-              onDone={refresh}
+              onDelete={() => library.DELETE("/v2/recordings/{recording_id}/cues", { params })}
             />
           )}
         </>
@@ -294,45 +187,40 @@ function CuesCard({
         Each cue says which stretch of the text is recited between two times. Click a time to play from there; the cue
         being played is highlighted.
       </p>
-      {cues.isPending && <Loading />}
-      <ErrorBox error={cues.error ?? content.error} />
-      {cues.data?.length === 0 && <Empty>No cues yet.</Empty>}
-      {!!cues.data?.length && (
-        <Table head={["#", "Time", "Span", "Text"]}>
-          {cues.data.map((c, i) => {
-            const active = nowMs >= c.start_ms && nowMs < c.end_ms;
-            return (
-              <tr key={`${c.start_ms}-${c.span.start}`} className={active ? "bg-amber-50" : undefined}>
-                <Td className="text-zinc-500">{i + 1}</Td>
-                <Td className="whitespace-nowrap">
-                  <button
-                    type="button"
-                    className="font-mono text-xs text-blue-700 hover:underline"
-                    onClick={() => onPlay(c.start_ms)}
-                  >
-                    ▶ {formatMs(c.start_ms)} – {formatMs(c.end_ms)}
-                  </button>
-                </Td>
-                <Td className="font-mono text-xs whitespace-nowrap text-zinc-500">
-                  {c.span.start}–{c.span.end}
-                </Td>
-                <Td className="max-w-xl">
-                  {content.data === undefined ? "…" : <span className="line-clamp-2">{cpSlice(content.data, c.span.start, c.span.end)}</span>}
-                </Td>
-              </tr>
-            );
-          })}
-        </Table>
-      )}
+      <QueryTable query={cues} items={cues.data} head={["#", "Time", "Span", "Text"]} empty="No cues yet.">
+        {(c, i) => {
+          const active = nowMs >= c.start_ms && nowMs < c.end_ms;
+          return (
+            <tr key={`${c.start_ms}-${c.span.start}`} className={active ? "bg-amber-50" : undefined}>
+              <Td className="text-zinc-500">{i + 1}</Td>
+              <Td className="whitespace-nowrap">
+                <button
+                  type="button"
+                  className="font-mono text-xs text-blue-700 hover:underline"
+                  onClick={() => onPlay(c.start_ms)}
+                >
+                  ▶ {formatMs(c.start_ms)} – {formatMs(c.end_ms)}
+                </button>
+              </Td>
+              <Td className="font-mono text-xs whitespace-nowrap text-zinc-500">
+                {c.span.start}–{c.span.end}
+              </Td>
+              <Td className="max-w-xl">
+                <span className="line-clamp-2">
+                  {content.data === undefined ? "…" : cpSlice(content.data, c.span.start, c.span.end)}
+                </span>
+              </Td>
+            </tr>
+          );
+        }}
+      </QueryTable>
       <Modal open={editing} onClose={() => setEditing(false)} title="Edit cues" wide>
         {editing && (
           <CuesForm
             recording={recording}
-            editionId={editionId}
             content={content.data}
             current={cues.data ?? []}
             onClose={() => setEditing(false)}
-            onSaved={refresh}
           />
         )}
       </Modal>
@@ -364,18 +252,12 @@ function cueProblems(value: unknown, contentLength: number | undefined): string[
 
 /** One cue per segment, with the recording's duration shared out by segment length. A starting point to adjust. */
 async function cuesFromSegments(editionId: string, durationMs: number): Promise<Cue[]> {
-  const spans: S["Span"][] = [];
-  for (let offset = 0; ; offset += MAX_PAGE) {
-    const page = await unwrap(
-      library.GET("/v2/editions/{edition_id}/segmentation/segments", {
-        params: { path: { edition_id: editionId }, query: { limit: MAX_PAGE, offset } },
-      }),
-    );
-    for (const s of page.items) {
-      if (s.lines.length) spans.push({ start: s.lines[0].start, end: s.lines.at(-1)!.end });
-    }
-    if (!page.has_more) break;
-  }
+  const segments = await readAll(500, (query) =>
+    unwrap(
+      library.GET("/v2/editions/{edition_id}/segments", { params: { path: { edition_id: editionId }, query } }),
+    ),
+  );
+  const spans = segments.map(({ lines }) => ({ start: lines[0].start, end: lines.at(-1)!.end }));
   const total = spans.reduce((sum, s) => sum + (s.end - s.start), 0) || 1;
   let at = 0;
   return spans.map((span, i) => {
@@ -388,43 +270,32 @@ async function cuesFromSegments(editionId: string, durationMs: number): Promise<
 
 function CuesForm({
   recording,
-  editionId,
   content,
   current,
   onClose,
-  onSaved,
 }: {
   recording: Recording;
-  editionId: string;
   content: string | undefined;
   current: Cue[];
   onClose: () => void;
-  onSaved: () => void;
 }) {
   const toast = useToast();
   const [json, setJson] = useState(() => JSON.stringify(current, null, 2));
-  const parsed = parseJson<Cue[]>(json);
-  const problems = parsed.ok ? cueProblems(parsed.value, content === undefined ? undefined : cpLength(content)) : [];
+  const { value: cues } = parseJson<Cue[]>(json);
+  const problems = cues ? cueProblems(cues, content === undefined ? undefined : cpLength(content)) : [];
 
   const generate = useMutation({
-    mutationFn: () => cuesFromSegments(editionId, recording.duration_ms!),
-    onSuccess: (cues) => {
-      setJson(JSON.stringify(cues, null, 2));
-      toast(`${cues.length} draft cues made from the segments`);
+    mutationFn: () => cuesFromSegments(recording.edition_id, recording.duration_ms!),
+    onSuccess: (drafts) => {
+      setJson(JSON.stringify(drafts, null, 2));
+      toast(`${drafts.length} draft cues made from the segments`);
     },
+    meta: { readOnly: true },
   });
 
-  const save = useMutation({
-    mutationFn: () =>
-      unwrap(
-        library.PUT("/v2/recordings/{recording_id}/cues", {
-          params: { path: { recording_id: recording.id } },
-          body: parsed.ok ? parsed.value : [],
-        }),
-      ),
+  const save = api.useMutation("put", "/v2/recordings/{recording_id}/cues", {
     onSuccess: () => {
       toast("Cues saved");
-      onSaved();
       onClose();
     },
   });
@@ -434,7 +305,7 @@ function CuesForm({
       className="flex flex-col gap-4"
       onSubmit={(e) => {
         e.preventDefault();
-        save.mutate();
+        save.mutate({ params: { path: { recording_id: recording.id } }, body: cues! });
       }}
     >
       <div className="flex flex-wrap items-center gap-2">
@@ -469,37 +340,26 @@ function CuesForm({
         onCancel={onClose}
         submitLabel="Save cues"
         pending={save.isPending}
-        disabled={!parsed.ok || problems.length > 0}
+        disabled={!cues?.length || problems.length > 0}
       />
     </form>
   );
 }
 
-function RecordingForm({
-  recording,
-  onClose,
-  onSaved,
-}: {
-  recording: Recording;
-  onClose: () => void;
-  onSaved: () => void;
-}) {
+function RecordingForm({ recording, onClose }: { recording: Recording; onClose: () => void }) {
   const toast = useToast();
-  const [title, setTitle] = useState<Localized | null>(recording.title ?? null);
-  const [duration, setDuration] = useState(recording.duration_ms == null ? "" : String(recording.duration_ms));
+  const [title, setTitle] = useState<Localized | null>(recording.title);
+  const [duration, setDuration] = useState(recording.duration_ms?.toString() ?? "");
 
   const save = useMutation({
-    mutationFn: () => {
-      const body: S["RecordingPatch"] = {};
-      if (title && JSON.stringify(title) !== JSON.stringify(recording.title ?? null)) body.title = title;
-      if (duration !== "" && Number(duration) !== recording.duration_ms) body.duration_ms = Number(duration);
-      return unwrap(
-        library.PATCH("/v2/recordings/{recording_id}", { params: { path: { recording_id: recording.id } }, body }),
-      );
+    mutationFn: async () => {
+      const body = mergePatch(recording, { title, duration_ms: duration ? Number(duration) : null });
+      if (body) {
+        await library.PATCH("/v2/recordings/{recording_id}", { params: { path: { recording_id: recording.id } }, body });
+      }
     },
     onSuccess: () => {
       toast("Recording saved");
-      onSaved();
       onClose();
     },
   });
@@ -513,10 +373,10 @@ function RecordingForm({
       }}
     >
       <Field label="Version name">
-        <LocalizedEditor defaultValue={recording.title ?? undefined} onChange={setTitle} />
+        <LocalizedEditor defaultValue={recording.title} onChange={setTitle} />
       </Field>
       <Field label="Duration (ms)">
-        <Input type="number" min={0} value={duration} onChange={(e) => setDuration(e.target.value)} />
+        <Input type="number" min={1} value={duration} onChange={(e) => setDuration(e.target.value)} />
       </Field>
       <ErrorBox error={save.error} />
       <FormActions onCancel={onClose} submitLabel="Save" pending={save.isPending} />

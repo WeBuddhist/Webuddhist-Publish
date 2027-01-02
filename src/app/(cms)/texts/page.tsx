@@ -2,15 +2,16 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { unwrap } from "@/lib/api";
-import { library } from "@/lib/library/client";
+import { keepPreviousData } from "@tanstack/react-query";
+import { api } from "@/lib/library/client";
 import { displayLocalized } from "@/lib/localized";
-import { useTags } from "@/lib/queries";
+import { useTags, withVariants } from "@/lib/queries";
+import { MIN_CHARACTERS, useSearchTerm } from "@/lib/use-search-term";
 import { CategorySelect } from "@/components/category-select";
 import { Pager } from "@/components/pager";
-import { CategoryName, TagBadges } from "@/components/refs";
-import { ButtonLink, Card, Empty, ErrorBox, Id, Input, Loading, PageHeader, Select, Table, Td } from "@/components/ui";
+import { QueryTable } from "@/components/query-table";
+import { CategoryNames, TagBadges } from "@/components/refs";
+import { ButtonLink, Card, Id, Input, PageHeader, Select, Td } from "@/components/ui";
 
 const LIMIT = 50;
 
@@ -24,29 +25,21 @@ export default function TextsPage() {
   const [offset, setOffset] = useState(0);
 
   const filters = {
-    title: title.trim().length >= 2 ? title.trim() : undefined,
+    title: useSearchTerm(title, MIN_CHARACTERS),
     category_id: categoryId ?? undefined,
     tag_id: tagId ? [tagId] : undefined,
-    bdrc: bdrc.trim() || undefined,
+    bdrc: useSearchTerm(bdrc),
   };
 
-  const languages = useQuery({
-    queryKey: ["texts", "languages", filters.category_id, filters.tag_id, filters.bdrc],
-    queryFn: () =>
-      unwrap(
-        library.GET("/v2/texts/languages", {
-          params: { query: { category_id: filters.category_id, tag_id: filters.tag_id, bdrc: filters.bdrc } },
-        }),
-      ),
-    placeholderData: keepPreviousData,
-  });
+  const languages = api.useQuery(
+    "get",
+    "/v2/texts/languages",
+    { params: { query: { category_id: filters.category_id, tag_id: filters.tag_id, bdrc: filters.bdrc } } },
+    { select: (found) => withVariants(found), placeholderData: keepPreviousData },
+  );
 
   const query = { ...filters, language: language || undefined, limit: LIMIT, offset };
-  const texts = useQuery({
-    queryKey: ["texts", "list", query],
-    queryFn: () => unwrap(library.GET("/v2/texts", { params: { query } })),
-    placeholderData: keepPreviousData,
-  });
+  const texts = api.useQuery("get", "/v2/texts", { params: { query } }, { placeholderData: keepPreviousData });
 
   // Any filter change starts again from the first page.
   const reset =
@@ -77,6 +70,9 @@ export default function TextsPage() {
           />
           <Select className="w-auto" value={language} onChange={(e) => reset(setLanguage)(e.target.value)}>
             <option value="">All languages</option>
+            {language && !languages.data?.some((l) => l.code === language) && (
+              <option value={language}>{language} (0)</option>
+            )}
             {languages.data?.map((l) => (
               <option key={l.code} value={l.code}>
                 {l.name} ({l.text_count})
@@ -95,47 +91,39 @@ export default function TextsPage() {
           <Input className="w-36" placeholder="BDRC ID" value={bdrc} onChange={(e) => reset(setBdrc)(e.target.value)} />
         </div>
 
-        {texts.isPending && <Loading />}
-        <ErrorBox error={texts.error} />
-        {texts.data?.items.length === 0 && <Empty>No texts match these filters.</Empty>}
-        {!!texts.data?.items.length && (
-          <Table head={["Title", "Language", "Category", "Tags", "Editions", "ID"]}>
-            {texts.data.items.map((t) => (
-              <tr key={t.id} className={texts.isPlaceholderData ? "opacity-50" : undefined}>
-                <Td>
-                  <Link href={`/texts/${t.id}`} className="font-medium text-blue-700 hover:underline">
-                    {displayLocalized(t.title)}
-                  </Link>
-                  {(t.translation_of || t.commentary_of) && (
-                    <span className="ml-2 text-xs text-zinc-500">
-                      {t.translation_of ? "translation" : "commentary"}
-                    </span>
-                  )}
-                </Td>
-                <Td className="font-mono text-xs">{t.language}</Td>
-                <Td className="text-xs">
-                  <CategoryName id={t.category_id} />
-                </Td>
-                <Td>
-                  <TagBadges ids={t.tag_ids} />
-                </Td>
-                <Td className="text-center">{t.editions?.length ?? 0}</Td>
-                <Td>
-                  <Id value={t.id} />
-                </Td>
-              </tr>
-            ))}
-          </Table>
-        )}
-        {texts.data && (
-          <Pager
-            offset={offset}
-            limit={LIMIT}
-            count={texts.data.items.length}
-            hasMore={texts.data.has_more}
-            onChange={setOffset}
-          />
-        )}
+        <QueryTable
+          query={texts}
+          items={texts.data?.items}
+          head={["Title", "Language", "Categories", "Tags", "Editions", "ID"]}
+          empty="No texts match these filters."
+        >
+          {(t) => (
+            <tr key={t.id} className={texts.isPlaceholderData ? "opacity-50" : undefined}>
+              <Td>
+                <Link href={`/texts/${t.id}`} className="font-medium text-blue-700 hover:underline">
+                  {displayLocalized(t.title)}
+                </Link>
+                {(t.translation_of || t.commentary_of) && (
+                  <span className="ml-2 text-xs text-zinc-500">
+                    {t.translation_of ? "translation" : "commentary"}
+                  </span>
+                )}
+              </Td>
+              <Td className="font-mono text-xs">{t.language}</Td>
+              <Td className="text-xs">
+                <CategoryNames ids={t.category_ids} />
+              </Td>
+              <Td>
+                <TagBadges ids={t.tag_ids} />
+              </Td>
+              <Td className="text-center">{t.editions.length}</Td>
+              <Td>
+                <Id value={t.id} />
+              </Td>
+            </tr>
+          )}
+        </QueryTable>
+        <Pager page={texts.data} offset={offset} limit={LIMIT} onChange={setOffset} />
       </Card>
     </>
   );
